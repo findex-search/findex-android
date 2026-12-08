@@ -13,8 +13,8 @@ android {
         applicationId = "dev.findex.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         release {
@@ -27,7 +27,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; aidl = true; buildConfig = true }
+    // The scan helper (libfindex_scan.so) must exist as a real file to be executed.
+    packaging { jniLibs { useLegacyPackaging = true } }
     // libfindex_android.so per ABI and the generated Kotlin bindings, from scripts/build-android.sh.
     sourceSets["main"].jniLibs.srcDir("build/rust/jniLibs")
     sourceSets["main"].java.srcDir("build/rust/kotlin")
@@ -45,4 +47,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.10.4")
     // UniFFI's Kotlin bindings call the library through JNA.
     implementation("net.java.dev.jna:jna:5.18.0@aar")
+    // Optional shell-user access (Android/data, Android/obb) through the Shizuku app.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

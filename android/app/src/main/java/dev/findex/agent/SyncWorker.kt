@@ -21,7 +21,6 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.findex_android.AgentException
-import uniffi.findex_android.syncOnce
 import java.util.concurrent.TimeUnit
 
 /**
@@ -34,18 +33,33 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (!Agent.enrolled(ctx) || !Agent.canReadAll()) return Result.failure()
         val active = inputData.getBoolean(KEY_ACTIVE, false)
         if (active) setForeground(foregroundInfo())
-        return withContext(Dispatchers.IO) {
+        val level = Choices.level(ctx)
+        // A missing level skips its targets instead of syncing them with less: a Reconcile with
+        // fewer rights would delete what the higher level found.
+        if (Access.state(ctx, level) != Access.State.READY) {
+            Status.save(ctx, "${level.label} access isn't available; nothing synced", ok = false)
+            return Result.retry()
+        }
+        var total = 0L
+        val failed = mutableListOf<String>()
+        for (t in Choices.targets(ctx, level)) {
             try {
-                val n = syncOnce(Agent.stateDir(ctx).path, Agent.root(), active)
-                Status.save(ctx, "Synced ${n} entries", ok = true)
-                Result.success()
+                total += withContext(Dispatchers.IO) { Runner.sync(ctx, level, t, active) }.toLong()
             } catch (e: AgentException.Refused) {
                 Status.save(ctx, "Refused by the server: ${e.detail}. Enroll again.", ok = false)
-                Result.failure()
+                return Result.failure()
             } catch (e: AgentException.Failed) {
-                Status.save(ctx, "Sync failed: ${e.detail}", ok = false)
-                Result.retry()
+                failed += "${t.label}: ${e.detail}"
+            } catch (e: HelperException) {
+                failed += "${t.label}: ${e.message}"
             }
+        }
+        return if (failed.isEmpty()) {
+            Status.save(ctx, "Synced $total entries (${level.label})", ok = true)
+            Result.success()
+        } else {
+            Status.save(ctx, "Synced $total entries; failed: ${failed.joinToString("; ")}", ok = false)
+            Result.retry()
         }
     }
 

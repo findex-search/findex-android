@@ -15,6 +15,10 @@ mkdir -p "$out/jniLibs" "$out/kotlin"
 cd "$repo"
 cargo ndk -t arm64-v8a -t x86_64 -P 30 -o "$out/jniLibs" build --release -p findex-android
 target_dir=${CARGO_TARGET_DIR:-$repo/target}
+# The scan helper rides along as a "library" so Android extracts it executable.
+for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+  cp "$target_dir/${pair#*:}/release/findex-scan" "$out/jniLibs/${pair%%:*}/libfindex_scan.so"
+done
 cargo run --release -p findex-android --bin uniffi-bindgen -- generate \
   --library "$target_dir/aarch64-linux-android/release/libfindex_android.so" \
   --language kotlin --no-format --out-dir "$out/kotlin"

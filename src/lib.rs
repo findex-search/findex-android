@@ -1,7 +1,7 @@
 //! The Android app's view of the findex Agent. Every call blocks the calling thread (the app runs
 //! them on `WorkManager` or IO threads) and returns a typed error Kotlin can show.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 uniffi::setup_scaffolding!();
 
@@ -50,26 +50,67 @@ pub fn enroll(state_dir: String, code: String) -> Result<(), AgentError> {
     block_on(findex_agent::enroll(Path::new(&state_dir), code.trim()))
 }
 
-/// Syncs `root` once and returns the Entry count. `active` drops the Quiet Mode pacing (the
-/// user tapped "sync now").
+fn mode(active: bool) -> findex_agent::Mode {
+    if active {
+        findex_agent::Mode::Active
+    } else {
+        findex_agent::Mode::Quiet
+    }
+}
+
+/// Syncs `root` once and returns the Entry count; the app walks it itself, skipping the
+/// `excludes` subtrees. `active` drops the Quiet Mode pacing (the user tapped "sync now").
 ///
 /// # Errors
 /// Unreadable state or folder, network failures, refusals.
 #[uniffi::export]
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "UniFFI passes Kotlin strings as owned values"
+    reason = "UniFFI passes Kotlin values as owned values"
 )]
-pub fn sync_once(state_dir: String, root: String, active: bool) -> Result<u64, AgentError> {
-    let mode = if active {
-        findex_agent::Mode::Active
-    } else {
-        findex_agent::Mode::Quiet
+pub fn sync_once(
+    state_dir: String,
+    root: String,
+    active: bool,
+    excludes: Vec<String>,
+) -> Result<u64, AgentError> {
+    let source = findex_agent::Source::Local {
+        excludes: excludes.into_iter().map(PathBuf::from).collect(),
     };
     block_on(findex_agent::sync(
         Path::new(&state_dir),
         Path::new(&root),
-        mode,
+        source,
+        mode(active),
+        false,
+    ))
+}
+
+/// Syncs `root` from a walk the scan helper (`libfindex_scan.so`, run as root or as the shell
+/// user) writes to the pipe at `pipe_path` (`/proc/self/fd/<n>`), and returns the Entry count.
+/// The helper only reads the filesystem; the Device Credential and the network stay here.
+///
+/// # Errors
+/// The helper failed or stopped early, network failures, refusals.
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes Kotlin values as owned values"
+)]
+pub fn sync_piped(
+    state_dir: String,
+    root: String,
+    active: bool,
+    pipe_path: String,
+) -> Result<u64, AgentError> {
+    let input = std::fs::File::open(&pipe_path).map_err(|e| AgentError::Failed {
+        detail: format!("scan helper pipe {pipe_path}: {e}"),
+    })?;
+    block_on(findex_agent::sync(
+        Path::new(&state_dir),
+        Path::new(&root),
+        findex_agent::Source::piped(Box::new(input)),
+        mode(active),
         false,
     ))
 }

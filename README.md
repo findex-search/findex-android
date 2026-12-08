@@ -4,7 +4,7 @@
 
 # findex for Android
 
-The findex Android app: indexes the phone's shared storage and syncs it to your findex Server (Rust Agent via UniFFI, Kotlin UI).
+The findex Android app: indexes the phone's storage and syncs it to your findex Server (Rust Agent via UniFFI, Kotlin UI).
 
 Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-device file search: Agents on Windows, Linux and Android report their files to one Server, which you search from a web UI, the CLI, AI assistants (MCP) or the Everything app (works with the Everything app by voidtools).
 
@@ -12,9 +12,21 @@ Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-dev
 
 1. On the Server: `findex-server enroll alex phone wss://findex.example/api/v1/sync`.
 2. In the app: enter the code, grant **All files access**.
-3. The app syncs every 6 hours while the battery isn't low; **Sync now** runs a full-speed sync
+3. **Sync** tab: pick an access level and what to sync. Each level reaches everything below it:
+
+   | Level | Needs | Adds |
+   | :--- | :--- | :--- |
+   | Normal | All files access | Shared storage, SD cards, USB drives |
+   | ADB (Shizuku) | [Shizuku](https://shizuku.rikka.app) running and findex allowed in it | Other apps' folders: `Android/data`, `Android/obb` |
+   | Root | A root manager that grants `su` | The data partition (`/data`): app data, system settings |
+
+   With ADB or root, a small helper (`libfindex_scan.so`) walks the folders with those rights
+   and streams the result back to the app. The helper only reads the filesystem: the Device
+   Credential and the network stay in the app. If the chosen level isn't available at sync time
+   (Shizuku stopped), the run syncs nothing rather than less, so nothing gets deleted.
+4. The app syncs every 6 hours while the battery isn't low; **Sync now** runs a full-speed sync
    as a short foreground job.
-4. **Search** tab: log in once with your findex user name and password. The app trades them for
+5. **Search** tab: log in once with your findex user name and password. The app trades them for
    an API Token (kept encrypted with an Android Keystore key, never the password) and searches all
    your Devices. Results on this device open in the app of your choice; others show their full
    path to copy.
