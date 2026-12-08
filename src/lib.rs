@@ -1,0 +1,75 @@
+//! The Android app's view of the findex Agent. Every call blocks the calling thread (the app runs
+//! them on `WorkManager` or IO threads) and returns a typed error Kotlin can show.
+
+use std::path::Path;
+
+uniffi::setup_scaffolding!();
+
+/// Why a call failed. `Refused` means retrying won't help (revoked Device, wrong Server key):
+/// the app should ask the user to enroll again.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum AgentError {
+    #[error("{detail}")]
+    Refused { detail: String },
+    #[error("{detail}")]
+    Failed { detail: String },
+}
+
+impl From<anyhow::Error> for AgentError {
+    fn from(e: anyhow::Error) -> Self {
+        let detail = format!("{e:#}");
+        if e.downcast_ref::<findex_agent::Fatal>().is_some() {
+            Self::Refused { detail }
+        } else {
+            Self::Failed { detail }
+        }
+    }
+}
+
+fn block_on<T>(f: impl std::future::Future<Output = anyhow::Result<T>>) -> Result<T, AgentError> {
+    findex_agent::init_tls();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| AgentError::Failed {
+            detail: e.to_string(),
+        })?;
+    Ok(rt.block_on(f)?)
+}
+
+/// Registers this phone with a one-time Enrollment code from the Server.
+///
+/// # Errors
+/// An invalid code, or a refused or unreachable Server.
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes Kotlin strings as owned values"
+)]
+pub fn enroll(state_dir: String, code: String) -> Result<(), AgentError> {
+    block_on(findex_agent::enroll(Path::new(&state_dir), code.trim()))
+}
+
+/// Syncs `root` once and returns the Entry count. `active` drops the Quiet Mode pacing (the
+/// user tapped "sync now").
+///
+/// # Errors
+/// Unreadable state or folder, network failures, refusals.
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes Kotlin strings as owned values"
+)]
+pub fn sync_once(state_dir: String, root: String, active: bool) -> Result<u64, AgentError> {
+    let mode = if active {
+        findex_agent::Mode::Active
+    } else {
+        findex_agent::Mode::Quiet
+    };
+    block_on(findex_agent::sync(
+        Path::new(&state_dir),
+        Path::new(&root),
+        mode,
+        false,
+    ))
+}

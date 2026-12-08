@@ -1,0 +1,97 @@
+package dev.findex.agent
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import uniffi.findex_android.AgentException
+import uniffi.findex_android.syncOnce
+import java.util.concurrent.TimeUnit
+
+/**
+ * One sync run. Periodic runs use Quiet Mode (paced, battery not low); "sync now" runs in
+ * Active Mode as a dataSync foreground job. Between runs the phone is offline for the Server.
+ */
+class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        if (!Agent.enrolled(ctx) || !Agent.canReadAll()) return Result.failure()
+        val active = inputData.getBoolean(KEY_ACTIVE, false)
+        if (active) setForeground(foregroundInfo())
+        return withContext(Dispatchers.IO) {
+            try {
+                val n = syncOnce(Agent.stateDir(ctx).path, Agent.root(), active)
+                Status.save(ctx, "Synced ${n} entries", ok = true)
+                Result.success()
+            } catch (e: AgentException.Refused) {
+                Status.save(ctx, "Refused by the server: ${e.detail}. Enroll again.", ok = false)
+                Result.failure()
+            } catch (e: AgentException.Failed) {
+                Status.save(ctx, "Sync failed: ${e.detail}", ok = false)
+                Result.retry()
+            }
+        }
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo()
+
+    private fun foregroundInfo(): ForegroundInfo {
+        val nm = applicationContext.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Sync", NotificationManager.IMPORTANCE_LOW),
+        )
+        val n = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("findex is syncing")
+            .setOngoing(true)
+            .build()
+        return ForegroundInfo(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    }
+
+    companion object {
+        private const val KEY_ACTIVE = "active"
+        private const val CHANNEL = "sync"
+        private const val PERIODIC = "periodic-sync"
+        private const val NOW = "sync-now"
+
+        /** Quiet Mode sync every 6 hours while the battery isn't low. */
+        fun schedule(context: Context) {
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiresBatteryNotLow(true)
+                        .build(),
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+        }
+
+        fun syncNow(context: Context) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInputData(workDataOf(KEY_ACTIVE to true))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, req)
+        }
+    }
+}

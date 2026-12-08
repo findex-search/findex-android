@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search results on this device open through FileProvider (shared storage only). -->
+<paths>
+    <external-path name="storage" path="." />
+</paths>

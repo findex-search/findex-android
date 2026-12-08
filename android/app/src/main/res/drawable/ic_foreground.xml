@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The findex logo (list rows + search lens) on the 108 dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="128" android:viewportHeight="128">
+    <group android:scaleX="0.7" android:scaleY="0.7" android:pivotX="64" android:pivotY="64">
+        <path android:fillColor="#F2FFFFFF" android:pathData="M26.5,30h43a4.5,4.5 0,0 1,0 9h-43a4.5,4.5 0,0 1,0 -9z" />
+        <path android:fillColor="#BFFFFFFF" android:pathData="M26.5,47h31a4.5,4.5 0,0 1,0 9h-31a4.5,4.5 0,0 1,0 -9z" />
+        <path android:fillColor="#8CFFFFFF" android:pathData="M26.5,64h21a4.5,4.5 0,0 1,0 9h-21a4.5,4.5 0,0 1,0 -9z" />
+        <path android:strokeColor="#FBBF24" android:strokeWidth="10" android:pathData="M76,50a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" />
+        <path android:strokeColor="#FBBF24" android:strokeWidth="12" android:strokeLineCap="round" android:pathData="M92,88L108,104" />
+    </group>
+</vector>

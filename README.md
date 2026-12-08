@@ -1,0 +1,46 @@
+<p align="center"><img src="assets/banner.svg" alt="findex for Android" width="100%"></p>
+
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a> <img src="https://img.shields.io/badge/Rust-1.97-b7410e?logo=rust&logoColor=white" alt="Language"> <img src="https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white" alt="Android 11+"> <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha"> <a href="https://findex-search.github.io"><img src="https://img.shields.io/badge/docs-findex-search.github.io-2563eb" alt="Docs"></a> <img src="https://img.shields.io/badge/AI--assisted-yes-8b5cf6" alt="AI-assisted"></p>
+
+# findex for Android
+
+The findex Android app: indexes the phone's shared storage and syncs it to your findex Server (Rust Agent via UniFFI, Kotlin UI).
+
+Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-device file search: Agents on Windows, Linux and Android report their files to one Server, which you search from a web UI, the CLI, AI assistants (MCP) or the Everything app (works with the Everything app by voidtools).
+
+## Use
+
+1. On the Server: `findex-server enroll alex phone wss://findex.example/api/v1/sync`.
+2. In the app: enter the code, grant **All files access**.
+3. The app syncs every 6 hours while the battery isn't low; **Sync now** runs a full-speed sync
+   as a short foreground job.
+4. **Search** tab: log in once with your findex user name and password. The app trades them for
+   an API Token (kept encrypted with an Android Keystore key, never the password) and searches all
+   your Devices. Results on this device open in the app of your choice; others show their full
+   path to copy.
+
+Only file names, sizes and dates leave the phone. The Device Credential is excluded from
+backups and device transfers.
+
+## Build
+
+Needs the Android SDK with NDK 27, JDK 17+, Rust with the `aarch64-linux-android` and
+`x86_64-linux-android` targets, and `cargo-ndk`:
+
+```sh
+ANDROID_HOME=... JAVA_HOME=... scripts/build-android.sh release
+```
+
+## Docs
+
+Architecture, glossary, threat model and operations: **https://findex-search.github.io**
+
+> [!NOTE]
+> **AI disclosure.** findex is written largely by AI coding agents (Claude, Codex) under the
+> direction and review of a human maintainer. Every change goes through strict lints, tests and
+> independent AI audits before release, but read the code and keep backups before you trust it
+> with your data.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
