@@ -17,11 +17,26 @@ data class Hit(
     val size: Long?,
     val modifiedNs: Long?,
     val online: Boolean,
+    /** `[device, volume, local]`, for content and thumbnail requests. */
+    val id: List<Long> = emptyList(),
 ) {
+    val isImage: Boolean get() = !folder && name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
+
     val path: String get() = if (parentPath.endsWith("/") || parentPath.endsWith("\\")) parentPath + name else "$parentPath/$name"
 }
 
+private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "ico", "heic", "heif")
+
 data class Page(val total: Long, val hits: List<Hit>)
+
+/** A thumbnail request's outcome. */
+sealed interface Thumb {
+    class Image(val bytes: ByteArray) : Thumb
+    /** The file has none (not an image, refused, or gone). */
+    data object None : Thumb
+    /** Its Device is busy or asleep: ask again later. */
+    data object Later : Thumb
+}
 
 /** One Volume of a [SourceDevice]. */
 data class SourceVolume(
@@ -212,12 +227,77 @@ object SearchApi {
                     size = if (o.isNull("size")) null else o.optLong("size"),
                     modifiedNs = if (o.isNull("date_modified_ns")) null else o.optLong("date_modified_ns"),
                     online = o.optString("availability") == "online",
+                    id = o.optJSONArray("id")?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty(),
                 )
             }
             return Page(json.optLong("total"), hits)
         } finally {
             c.disconnect()
         }
+    }
+
+    /** A small preview of an image on any Device (the Server asks the Device, waking it if needed). */
+    fun thumbnail(base: String, token: String, h: Hit, size: Int): Thumb {
+        if (h.id.size != 3) return Thumb.None
+        val (d, v, l) = h.id
+        val c = open("$base/api/v1/entries/$d/$v/$l/thumbnail?size=$size")
+        c.readTimeout = 40_000 // waking a sleeping phone takes up to ~25 s
+        try {
+            c.setRequestProperty("Authorization", "Bearer $token")
+            return when (c.responseCode) {
+                200 -> Thumb.Image(c.inputStream.use { it.readBytes() })
+                401 -> throw Unauthorized()
+                429, 502, 503, 504 -> Thumb.Later
+                else -> Thumb.None
+            }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Fetches a File from the Device that has it into [dest], calling [progress] with bytes so far. */
+    fun download(base: String, token: String, h: Hit, dest: File, progress: (Long) -> Unit) {
+        require(h.id.size == 3) { "no id" }
+        val (d, v, l) = h.id
+        val c = open("$base/api/v1/entries/$d/$v/$l/content")
+        c.readTimeout = 60_000
+        try {
+            c.setRequestProperty("Authorization", "Bearer $token")
+            when (c.responseCode) {
+                200 -> {}
+                401 -> throw Unauthorized()
+                404 -> throw IOException("The file is gone or can't be shared from ${h.device}")
+                403 -> throw IOException("${h.device} doesn't allow opening its files")
+                503, 504 -> throw IOException("${h.device} didn't answer; is it on?")
+                else -> throw IOException("Download failed: HTTP ${c.responseCode}")
+            }
+            dest.parentFile?.mkdirs()
+            c.inputStream.use { input ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        total += n
+                        progress(total)
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            dest.delete()
+            throw e
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** A remote Entry name as a harmless local file name: no folders, `..` or reserved characters. */
+    fun safeName(name: String): String {
+        val last = name.substringAfterLast('/').substringAfterLast('\\')
+        val clean = last.map { if (it.isISOControl() || it in "<>:\"|?*") '_' else it }.joinToString("").trim(' ', '.')
+        return clean.ifEmpty { "file" }
     }
 
     /** Devices and Volumes; all Users' Devices when [admin] comes back true. */

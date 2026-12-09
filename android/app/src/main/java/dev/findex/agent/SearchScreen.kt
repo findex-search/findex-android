@@ -15,12 +15,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +117,15 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
     var status by remember { mutableStateOf("") }
     var loadingMore by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Hit?>(null) }
+    var grid by remember { mutableStateOf(false) }
+    val appCtx = LocalContext.current.applicationContext
+    // Files fetched from other Devices are only needed while open: drop those older than a day.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val cutoff = System.currentTimeMillis() - 24 * 3_600_000L
+            File(appCtx.cacheDir, "remote").listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+        }
+    }
 
     suspend fun fetch(offset: Int): Page? = try {
         withContext(Dispatchers.IO) { SearchApi.search(base, token, query, offset, PAGE) }
@@ -134,33 +151,67 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
             placeholder = { Text("Search files and folders on all your devices") },
         )
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(status, style = MaterialTheme.typography.bodySmall)
+            Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            TextButton(onClick = { grid = !grid }) { Text(if (grid) "List" else "Thumbnails") }
             TextButton(onClick = onLoggedOut) { Text("Log out") }
         }
-        LazyColumn {
-            itemsIndexed(hits) { i, h ->
-                HitRow(h) { selected = h }
-                HorizontalDivider()
-                if (i == hits.lastIndex && hits.size < total && !loadingMore) {
-                    LaunchedEffect(hits.size) {
-                        loadingMore = true
-                        fetch(hits.size)?.let { hits = hits + it.hits }
-                        loadingMore = false
-                    }
+        // Reaching the end loads the next page.
+        val more: @Composable (Int) -> Unit = { i ->
+            if (i == hits.lastIndex && hits.size < total && !loadingMore) {
+                LaunchedEffect(hits.size) {
+                    loadingMore = true
+                    fetch(hits.size)?.let { hits = hits + it.hits }
+                    loadingMore = false
+                }
+            }
+        }
+        if (grid) {
+            LazyVerticalGrid(GridCells.Adaptive(110.dp)) {
+                gridItemsIndexed(hits) { i, h ->
+                    HitTile(base, token, h) { selected = h }
+                    more(i)
+                }
+            }
+        } else {
+            LazyColumn {
+                itemsIndexed(hits) { i, h ->
+                    HitRow(base, token, h) { selected = h }
+                    HorizontalDivider()
+                    more(i)
                 }
             }
         }
     }
-    selected?.let { h -> HitDialog(h) { selected = null } }
+    selected?.let { h -> HitDialog(base, token, h) { selected = null } }
 }
 
 @Composable
-private fun HitRow(h: Hit, onClick: () -> Unit) {
+private fun HitTile(base: String, token: String, h: Hit, onClick: () -> Unit) {
+    Column(
+        Modifier.clickable(onClick = onClick).padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ResultPicture(base, token, h, 100.dp)
+        Text(h.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun HitRow(base: String, token: String, h: Hit, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        ResultPicture(base, token, h, 44.dp)
+        Spacer(Modifier.width(10.dp))
+        HitText(h)
+    }
+}
+
+@Composable
+private fun HitText(h: Hit) {
     val ctx = LocalContext.current
     val alpha = if (h.online) 1f else 0.55f
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(
-            (if (h.folder) "📁 " else "") + h.name,
+            h.name,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
         )
@@ -180,22 +231,62 @@ private fun details(ctx: Context, h: Hit): String = listOfNotNull(
 ).joinToString(" · ")
 
 @Composable
-private fun HitDialog(h: Hit, onDismiss: () -> Unit) {
+private fun HitDialog(base: String, token: String, h: Hit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val local = File(h.path).takeIf { !h.folder && it.isFile && it.canRead() }
+    // Another Device's File: fetched through the Server, then opened like a local one.
+    val remote = local == null && !h.folder && h.id.size == 3
+    var fetched by remember { mutableStateOf<Long?>(null) }
+    var error by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(h.name) },
-        text = { Text("${h.path}\n\n${details(ctx, h)}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (h.isImage) ResultPicture(base, token, h, 160.dp)
+                Text("${h.path}\n\n${details(ctx, h)}")
+                fetched?.let { n ->
+                    val size = h.size
+                    if (size != null && size > 0) {
+                        LinearProgressIndicator(progress = { (n.toFloat() / size).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Text("Fetching from ${h.device}… ${Formatter.formatShortFileSize(ctx, n)}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+            }
+        },
         confirmButton = {
-            if (local != null) {
-                TextButton(onClick = { openLocal(ctx, local); onDismiss() }) { Text("Open") }
-            } else {
+            Row {
                 TextButton(onClick = {
                     ctx.getSystemService(ClipboardManager::class.java)
                         .setPrimaryClip(ClipData.newPlainText("path", h.path))
                     onDismiss()
                 }) { Text("Copy path") }
+                if (local != null) {
+                    TextButton(onClick = { openLocal(ctx, local); onDismiss() }) { Text("Open") }
+                } else if (remote) {
+                    TextButton(enabled = fetched == null, onClick = {
+                        error = ""
+                        fetched = 0
+                        scope.launch {
+                            val dir = File(ctx.cacheDir, "remote/${System.nanoTime().toString(16)}")
+                            val dest = File(dir, SearchApi.safeName(h.name))
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    SearchApi.download(base, token, h, dest) { n -> fetched = n }
+                                }
+                                openLocal(ctx, dest)
+                                onDismiss()
+                            } catch (e: IOException) {
+                                error = e.message ?: "Download failed"
+                            }
+                            fetched = null
+                        }
+                    }) { Text("Open") }
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },

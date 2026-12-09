@@ -4,4 +4,6 @@
 <paths>
     <external-path name="storage" path="." />
     <root-path name="volumes" path="storage" />
+    <!-- Files fetched from other Devices to open them here. -->
+    <cache-path name="remote" path="remote/" />
 </paths>
