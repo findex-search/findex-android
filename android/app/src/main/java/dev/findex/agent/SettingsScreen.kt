@@ -56,26 +56,38 @@ fun SettingsScreen() {
         HorizontalDivider()
         SwitchRow("Only while charging", s.onlyCharging) { save(s.copy(onlyCharging = it)) }
         if (s.onlyCharging) {
+            Text("Start after charging for ${s.plugDelayMin} min")
+            Slider(
+                value = s.plugDelayMin.toFloat(),
+                onValueChange = { save(s.copy(plugDelayMin = it.roundToInt())) },
+                valueRange = 0f..30f,
+                steps = 29,
+            )
+            Text("Stop after unplugged for ${s.unplugGraceMin} min")
+            Slider(
+                value = s.unplugGraceMin.toFloat(),
+                onValueChange = { save(s.copy(unplugGraceMin = it.roundToInt())) },
+                valueRange = 0f..30f,
+                steps = 29,
+            )
             Text(
-                "After unplugging, a running sync may go on until the battery drops ${s.hysteresis} points below the unplug level.",
+                "Quick replugging or switching power banks doesn't start or stop a sync.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         SwitchRow("Minimum battery level", s.minEnabled) { save(s.copy(minEnabled = it)) }
         if (s.minEnabled) {
-            Text("Pause below ${s.minLevel} %, resume at ${s.minLevel + s.hysteresis} %")
+            Text("Pause below ${s.minLevel} %")
             Slider(
                 value = s.minLevel.toFloat(),
                 onValueChange = { save(s.copy(minLevel = it.roundToInt())) },
                 valueRange = 5f..90f,
                 steps = 16,
             )
-        }
-        if (s.onlyCharging || s.minEnabled) {
-            Text("Hysteresis: ${s.hysteresis} points")
+            Text("Resume at ${s.minLevel + s.resumeMargin} % (${s.resumeMargin} points above)")
             Slider(
-                value = s.hysteresis.toFloat(),
-                onValueChange = { save(s.copy(hysteresis = it.roundToInt())) },
+                value = s.resumeMargin.toFloat(),
+                onValueChange = { save(s.copy(resumeMargin = it.roundToInt())) },
                 valueRange = 0f..20f,
                 steps = 19,
             )

@@ -46,10 +46,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val targets = Choices.targets(ctx, level)
         for ((i, t) in targets.withIndex()) {
             // Background runs follow the battery rules before every target; "Sync now" doesn't.
-            val blocked = if (active) null else BatteryPolicy.blockReason(ctx)
-            if (blocked != null) {
-                Status.save(ctx, "Background sync paused: $blocked", ok = true)
-                return Result.success()
+            when (val v = if (active) BatteryPolicy.Verdict.Go else BatteryPolicy.check(ctx, running = i > 0)) {
+                BatteryPolicy.Verdict.Go -> {}
+                is BatteryPolicy.Verdict.Wait -> {
+                    Status.save(ctx, "Background sync waiting: ${v.reason}", ok = true)
+                    later(ctx, v.ms)
+                    return Result.success()
+                }
+                is BatteryPolicy.Verdict.Stop -> {
+                    Status.save(ctx, "Background sync paused: ${v.reason}", ok = true)
+                    // With "only while charging", plugging in starts the next attempt.
+                    if (BatteryPolicy.settings(ctx).onlyCharging) whenCharging(ctx)
+                    return Result.success()
+                }
             }
             setProgress(workDataOf(KEY_LABEL to t.label, KEY_STEP to i + 1, KEY_STEPS to targets.size))
             try {
@@ -119,6 +128,30 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
                     req,
                 )
+        }
+
+        private const val LATER = "sync-later"
+
+        /** One background attempt after [ms] (the charging delay). */
+        private fun later(context: Context, ms: Long) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(ms, TimeUnit.MILLISECONDS)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** One background attempt as soon as the device charges (it then waits the plug delay). */
+        private fun whenCharging(context: Context) {
+            val req = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiresCharging(true)
+                        .build(),
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.KEEP, req)
         }
 
         fun syncNow(context: Context) {
