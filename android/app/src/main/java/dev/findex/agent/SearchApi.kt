@@ -27,6 +27,8 @@ data class Page(val total: Long, val hits: List<Hit>)
 data class SourceVolume(
     val id: Long,
     val mountPoint: String,
+    /** The folders indexed on this Volume (an SD card's own folder, not just its Mount Point). */
+    val indexRoots: List<String>,
     val filesystem: String?,
     val items: Long,
     val folders: Long,
@@ -150,6 +152,9 @@ object SearchApi {
                             id = v.optLong("volume_id"),
                             hidden = v.optBoolean("hidden"),
                             mountPoint = v.optString("mount_point"),
+                            indexRoots = v.optJSONArray("index_roots")?.let { a ->
+                                (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
+                            }.orEmpty(),
                             filesystem = if (v.isNull("filesystem")) null else v.optString("filesystem"),
                             items = v.optLong("items"),
                             folders = v.optLong("folders"),

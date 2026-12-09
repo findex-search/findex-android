@@ -106,7 +106,7 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolu
             for (v in d.volumes) {
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "💽 ${v.mountPoint}${v.filesystem?.let { " ($it)" } ?: ""}: ${v.items} items, ${v.folders} folders, ${size(v.size)}",
+                        "💽 ${v.indexRoots.joinToString(", ").ifEmpty { v.mountPoint }}${v.filesystem?.let { " ($it)" } ?: ""}: ${v.items} items, ${v.folders} folders, ${size(v.size)}",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
