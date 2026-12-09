@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -83,18 +86,50 @@ fun SyncScreen(tick: Int) {
                     "Syncs every ${Choices.intervalHours(ctx)} hours in the background (battery rules in Settings). " +
                         "Only names, sizes and dates leave the device.",
                 )
-                Text(Status.text(ctx))
             }
-            val running = syncProgress()
+            val progress = syncProgress()
+            // Disabled from the tap on, before WorkManager reports the run.
+            var tapped by remember { mutableStateOf(false) }
+            if (progress != null) tapped = false
+            val running = progress ?: if (tapped) "Starting sync…" else null
+            // Re-read when a run ends, so the new result shows without waiting for a tick.
+            key(tick, running == null) { LastResult() }
             if (running != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(running)
             }
-            Button(enabled = running == null, onClick = { SyncWorker.syncNow(ctx); SyncWorker.schedule(ctx) }) {
+            Button(enabled = running == null, onClick = {
+                tapped = true
+                SyncWorker.syncNow(ctx)
+                SyncWorker.schedule(ctx)
+            }) {
                 Text(if (running == null) "Sync now" else "Syncing…")
             }
         }
         if (message.isNotEmpty()) Text(message)
+    }
+}
+
+/** The last sync result; a failure stands out in an error-coloured box, one line per failed target. */
+@Composable
+private fun LastResult() {
+    val ctx = LocalContext.current
+    val text = Status.text(ctx)
+    if (Status.ok(ctx)) {
+        Text(text)
+        return
+    }
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Sync failed", style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
@@ -106,7 +141,13 @@ private fun syncProgress(): String? {
         WorkManager.getInstance(ctx).getWorkInfosFlow(WorkQuery.fromUniqueWorkNames(SyncWorker.NOW, SyncWorker.PERIODIC))
     }
     val infos by flow.collectAsState(initial = emptyList())
-    val run = infos.firstOrNull { it.state == WorkInfo.State.RUNNING } ?: return null
+    val run = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+        // A "Sync now" that hasn't started yet (waiting for the network) is busy too.
+        ?: return if (infos.any { it.state == WorkInfo.State.ENQUEUED && SyncWorker.NOW_TAG in it.tags }) {
+            "Waiting to start (needs a network connection)…"
+        } else {
+            null
+        }
     val label = run.progress.getString(SyncWorker.KEY_LABEL) ?: return "Starting sync…"
     val step = run.progress.getInt(SyncWorker.KEY_STEP, 1)
     val steps = run.progress.getInt(SyncWorker.KEY_STEPS, 1)

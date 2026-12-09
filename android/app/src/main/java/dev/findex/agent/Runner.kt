@@ -7,6 +7,8 @@ import android.util.Log
 import uniffi.findex_android.AgentException
 import uniffi.findex_android.syncOnce
 import uniffi.findex_android.syncPiped
+import java.io.IOException
+import kotlin.concurrent.thread
 
 /** The scan helper failed or couldn't be started. */
 class HelperException(message: String) : Exception(message)
@@ -32,8 +34,27 @@ object Runner {
             } catch (e: RemoteException) {
                 throw HelperException("the Shizuku scan service failed: $e")
             }
-            piped(state, t, active, out) { service.lastError() }
+            piped(state, t, active, relay(out)) { service.lastError() }
         }
+    }
+
+    /**
+     * Copies [remote] into a pipe made in this process. The Agent reopens its input through
+     * `/proc/self/fd/<n>`, which the kernel refuses (EACCES) for a pipe made by another user: the
+     * Shizuku service runs as the shell user.
+     */
+    private fun relay(remote: ParcelFileDescriptor): ParcelFileDescriptor {
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        thread(name = "scan-relay") {
+            try {
+                ParcelFileDescriptor.AutoCloseInputStream(remote).use { input ->
+                    ParcelFileDescriptor.AutoCloseOutputStream(write).use { input.copyTo(it) }
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "scan relay stopped: ${e.message}") // the Agent or the service went away
+            }
+        }
+        return read
     }
 
     private fun piped(state: String, t: Target, active: Boolean, out: ParcelFileDescriptor, error: () -> String): ULong =

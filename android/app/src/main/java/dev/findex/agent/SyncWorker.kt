@@ -33,13 +33,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val ctx = applicationContext
         if (!Agent.enrolled(ctx) || !Agent.canReadAll()) return Result.failure()
         val active = inputData.getBoolean(KEY_ACTIVE, false)
+        Log.i(TAG, "sync run starts (${if (active) "Sync now" else "background"})")
         if (active) setForeground(foregroundInfo())
         val level = Choices.level(ctx)
         // A missing level skips its targets instead of syncing them with less: a Reconcile with
         // fewer rights would delete what the higher level found.
         if (Access.state(ctx, level) != Access.State.READY) {
             Status.save(ctx, "${level.label} access isn't available; nothing synced", ok = false)
-            return Result.retry()
+            return again(active)
         }
         var total = 0L
         val failed = mutableListOf<String>()
@@ -79,13 +80,21 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
         return if (failed.isEmpty()) {
+            Log.i(TAG, "sync run done: $total entries")
             Status.save(ctx, "Synced $total entries (${level.label})", ok = true)
             Result.success()
         } else {
-            Status.save(ctx, "Synced $total entries; failed: ${failed.joinToString("; ")}", ok = false)
-            Result.retry()
+            Log.w(TAG, "sync run failed: $total entries; $failed")
+            Status.save(ctx, "Synced $total entries; failed:\n${failed.joinToString("\n")}", ok = false)
+            again(active)
         }
     }
+
+    /**
+     * Background runs retry with backoff. "Sync now" ends instead: a run waiting for its retry
+     * would keep the button busy and swallow the next tap.
+     */
+    private fun again(active: Boolean): Result = if (active) Result.failure() else Result.retry()
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foregroundInfo()
 
@@ -111,6 +120,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val CHANNEL = "sync"
         const val PERIODIC = "periodic-sync"
         const val NOW = "sync-now"
+        const val NOW_TAG = "now"
 
         /** Quiet Mode sync every [Choices.intervalHours]; the battery rules are checked in the run. */
         fun schedule(context: Context, replace: Boolean = false) {
@@ -157,10 +167,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         fun syncNow(context: Context) {
             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setInputData(workDataOf(KEY_ACTIVE to true))
+                .addTag(NOW_TAG)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, req)
+            WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, req)
         }
     }
 }

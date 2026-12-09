@@ -19,4 +19,7 @@ object Status {
 
     fun text(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("text", null) ?: "Not synced yet"
+
+    /** False when the last run failed (shown as an error). */
+    fun ok(context: Context): Boolean = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("ok", true)
 }
