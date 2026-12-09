@@ -204,7 +204,13 @@ private fun HitDialog(h: Hit, onDismiss: () -> Unit) {
 
 /** Opens a file on this device in the app the user picks. */
 private fun openLocal(ctx: Context, file: File) {
-    val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+    val uri = try {
+        FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+    } catch (e: IllegalArgumentException) {
+        // A folder FileProvider doesn't share (outside /storage): say so instead of crashing.
+        Toast.makeText(ctx, "Can't open files from ${file.parent}: ${e.message}", Toast.LENGTH_LONG).show()
+        return
+    }
     val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Search results on this device open through FileProvider (shared storage only). -->
+<!-- Search results on this device open through FileProvider: every storage volume (internal,
+     SD cards, USB drives live under /storage), not only the primary one. -->
 <paths>
     <external-path name="storage" path="." />
+    <root-path name="volumes" path="storage" />
 </paths>
