@@ -42,7 +42,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         var total = 0L
         val failed = mutableListOf<String>()
-        for (t in Choices.targets(ctx, level)) {
+        val targets = Choices.targets(ctx, level)
+        for ((i, t) in targets.withIndex()) {
+            setProgress(workDataOf(KEY_LABEL to t.label, KEY_STEP to i + 1, KEY_STEPS to targets.size))
             try {
                 total += withContext(Dispatchers.IO) { Runner.sync(ctx, level, t, active) }.toLong()
             } catch (e: AgentException.Refused) {
@@ -80,9 +82,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         private const val KEY_ACTIVE = "active"
+        const val KEY_LABEL = "label"
+        const val KEY_STEP = "step"
+        const val KEY_STEPS = "steps"
         private const val CHANNEL = "sync"
-        private const val PERIODIC = "periodic-sync"
-        private const val NOW = "sync-now"
+        const val PERIODIC = "periodic-sync"
+        const val NOW = "sync-now"
 
         /** Quiet Mode sync every 6 hours while the battery isn't low. */
         fun schedule(context: Context) {

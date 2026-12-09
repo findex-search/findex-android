@@ -18,7 +18,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkQuery
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,10 +82,32 @@ fun SyncScreen(tick: Int) {
                 Text("Syncs every 6 hours while the battery isn't low. Only names, sizes and dates leave the device.")
                 Text(Status.text(ctx))
             }
-            Button(onClick = { SyncWorker.syncNow(ctx); SyncWorker.schedule(ctx) }) { Text("Sync now") }
+            val running = syncProgress()
+            if (running != null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(running)
+            }
+            Button(enabled = running == null, onClick = { SyncWorker.syncNow(ctx); SyncWorker.schedule(ctx) }) {
+                Text(if (running == null) "Sync now" else "Syncing…")
+            }
         }
         if (message.isNotEmpty()) Text(message)
     }
+}
+
+/** "Syncing <target> (2 of 3)…" while a sync run is going, else null. */
+@Composable
+private fun syncProgress(): String? {
+    val ctx = LocalContext.current
+    val flow = remember {
+        WorkManager.getInstance(ctx).getWorkInfosFlow(WorkQuery.fromUniqueWorkNames(SyncWorker.NOW, SyncWorker.PERIODIC))
+    }
+    val infos by flow.collectAsState(initial = emptyList())
+    val run = infos.firstOrNull { it.state == WorkInfo.State.RUNNING } ?: return null
+    val label = run.progress.getString(SyncWorker.KEY_LABEL) ?: return "Starting sync…"
+    val step = run.progress.getInt(SyncWorker.KEY_STEP, 1)
+    val steps = run.progress.getInt(SyncWorker.KEY_STEPS, 1)
+    return "Syncing $label ($step of $steps)…"
 }
 
 @Composable
