@@ -103,7 +103,7 @@ private fun LoginForm(base: String, onToken: (String) -> Unit) {
 
 @Composable
 private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
-    var query by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(PendingQuery.take() ?: "") }
     var hits by remember { mutableStateOf(emptyList<Hit>()) }
     var total by remember { mutableStateOf(0L) }
     var status by remember { mutableStateOf("") }

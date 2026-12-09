@@ -16,6 +16,8 @@ import androidx.core.app.NotificationManagerCompat
 object Notices {
     private const val CHANNEL = "sync-errors"
     private const val ID = 2
+    private const val SEARCH_CHANNEL = "automation-search"
+    private const val SEARCH_ID = 3
 
     /** Shows (or replaces) the error notification; tapping it opens the app. */
     fun error(context: Context, text: String) {
@@ -44,6 +46,35 @@ object Notices {
             nm.notify(ID, n)
         } catch (_: SecurityException) {
             // The permission was taken away between the check and here.
+        }
+    }
+
+    /** "Search for …" from an automation app: tapping opens Search with the query. */
+    fun search(context: Context, query: String) {
+        val nm = NotificationManagerCompat.from(context)
+        nm.createNotificationChannel(
+            NotificationChannel(SEARCH_CHANNEL, "Searches from automation apps", NotificationManager.IMPORTANCE_HIGH),
+        )
+        if (!nm.areNotificationsEnabled()) return
+        val open = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(Automation.EXTRA_QUERY, query),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, SEARCH_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_search)
+            .setContentTitle("findex search")
+            .setContentText(query.ifEmpty { "everything" })
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(SEARCH_ID, n)
+        } catch (_: SecurityException) {
+            // Notifications not allowed.
         }
     }
 

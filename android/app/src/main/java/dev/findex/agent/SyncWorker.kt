@@ -36,6 +36,20 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (!Agent.enrolled(ctx) || !Agent.canReadAll()) return Result.failure()
+        // One sync at a time: the Server keeps a single live Session per Device, so two runs
+        // (a periodic one and "Sync now") would reset each other's connection.
+        if (!running.compareAndSet(false, true)) {
+            Log.i(TAG, "another sync is already running; skipping this one")
+            return Result.success()
+        }
+        try {
+            return runSync(ctx)
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private suspend fun runSync(ctx: Context): Result {
         val active = inputData.getBoolean(KEY_ACTIVE, false)
         Log.i(TAG, "sync run starts (${if (active) "Sync now" else "background"})")
         if (active) setForeground(foregroundInfo())
@@ -93,6 +107,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return if (failed.isEmpty()) {
             Log.i(TAG, "sync run done: $total entries")
             Status.save(ctx, "Synced $total entries (${level.label})", ok = true)
+            Automation.finished(ctx, ok = true, text = "Synced $total entries")
             if (!active) Notices.clearError(ctx)
             Result.success()
         } else {
@@ -105,6 +120,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     /** Records a failed run; a background run also notifies, as nobody is looking at the app. */
     private fun failure(text: String, active: Boolean) {
         Status.save(applicationContext, text, ok = false)
+        Automation.finished(applicationContext, ok = false, text = text)
         if (!active) Notices.error(applicationContext, text)
     }
 
@@ -174,6 +190,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val KEY_ACTIVE = "active"
         private const val TAG = "findex"
+        private val running = java.util.concurrent.atomic.AtomicBoolean(false)
         const val KEY_LABEL = "label"
         const val KEY_STEP = "step"
         const val KEY_STEPS = "steps"

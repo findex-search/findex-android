@@ -96,6 +96,19 @@ fun SettingsScreen() {
             Text("Now: ${it.level} %${if (it.charging) ", charging" else ""}", style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
+        Text("Automation", style = MaterialTheme.typography.titleMedium)
+        var automation by remember { mutableStateOf(Automation.enabled(ctx)) }
+        SwitchRow("Allow automation apps", automation) {
+            automation = it
+            Automation.setEnabled(ctx, it)
+        }
+        Text(
+            "Lets Tasker, MacroDroid and similar apps start or stop a sync and open a search, as a Tasker " +
+                "plugin (Plugin → findex) or with the intents dev.findex.agent.action.SYNC_NOW, STOP_SYNC and " +
+                "SEARCH (extra \"query\"). Any app on this phone can send these while it's on.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        HorizontalDivider()
         Text("Account", style = MaterialTheme.typography.titleMedium)
         Text("Server: ${SearchApi.baseUrl(ctx) ?: "not enrolled"}")
         var loggedIn by remember { mutableStateOf(TokenStore.load(ctx) != null) }

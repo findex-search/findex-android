@@ -1,6 +1,7 @@
 package dev.findex.agent
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -35,9 +36,26 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var refresh by mutableIntStateOf(0)
 
+    /** Bumped when an automation app opens Search with a query, so the screen restarts with it. */
+    private var searchRequest by mutableIntStateOf(0)
+
+    private fun takeQuery(i: Intent?) {
+        val q = i?.getStringExtra(Automation.EXTRA_QUERY) ?: return
+        // A SEARCH intent can come from any app; our own notification has no action set.
+        if (i.action == Automation.SEARCH && !Automation.enabled(this)) return
+        PendingQuery.set(q)
+        searchRequest++
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeQuery(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        takeQuery(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
                 .launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -59,6 +77,8 @@ class MainActivity : ComponentActivity() {
     private fun Tabs(tick: Int) {
         // Search first once this device is enrolled; until then only Sync makes sense.
         var tab by remember { mutableIntStateOf(if (Agent.enrolled(this)) 0 else 2) }
+        // An automation search switches to Search and restarts it with the handed-over query.
+        androidx.compose.runtime.LaunchedEffect(searchRequest) { if (searchRequest > 0) tab = 0 }
         Column(Modifier.safeDrawingPadding()) {
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Search") })
@@ -68,7 +88,7 @@ class MainActivity : ComponentActivity() {
             }
             Column(Modifier.padding(16.dp)) {
                 when (tab) {
-                    0 -> SearchScreen()
+                    0 -> androidx.compose.runtime.key(searchRequest) { SearchScreen() }
                     1 -> SourcesScreen()
                     2 -> SyncScreen(tick)
                     else -> SettingsScreen()

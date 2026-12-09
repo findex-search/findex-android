@@ -34,6 +34,27 @@ Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-dev
    your Devices. Results on this device open in the app of your choice; others show their full
    path to copy.
 
+### Automation (Tasker, MacroDroid, …)
+
+Switch on **Settings → Automation → Allow automation apps** first; until then everything below
+is ignored, since any app on the phone can send these.
+
+- **Tasker plugin:** Action → Plugin → findex → Sync now, Stop sync or Search (query may use
+  Tasker variables).
+- **Intents** (package `dev.findex.agent`):
+
+  | Action | Send as | Effect |
+  | :--- | :--- | :--- |
+  | `dev.findex.agent.action.SYNC_NOW` | broadcast | Starts a full-speed sync |
+  | `dev.findex.agent.action.STOP_SYNC` | broadcast | Stops the running sync; it resumes later |
+  | `dev.findex.agent.action.SEARCH` + extra `query` | activity | Opens Search with the query |
+  | same | broadcast | Posts a notification that opens it (Android blocks background windows) |
+
+- **Event:** after every sync the app broadcasts `dev.findex.agent.event.SYNC_FINISHED` with
+  extras `ok` (boolean) and `text`.
+
+Example: `adb shell am broadcast -a dev.findex.agent.action.SYNC_NOW -n dev.findex.agent/.AutomationReceiver`
+
 Only file names, sizes and dates leave the phone. The Device Credential is excluded from
 backups and device transfers.
 

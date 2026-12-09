@@ -26,6 +26,11 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Automation apps: open Search with extra "query" (honoured only when allowed in Settings). -->
+            <intent-filter>
+                <action android:name="dev.findex.agent.action.SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -44,6 +49,30 @@
             android:exported="true"
             android:multiprocess="false"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- Automation apps: plain intents and the Tasker/Locale plugin's FIRE_SETTING. Exported on
+             purpose; does nothing until "Allow automation apps" is on in Settings. -->
+        <receiver
+            android:name=".AutomationReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="dev.findex.agent.action.SYNC_NOW" />
+                <action android:name="dev.findex.agent.action.STOP_SYNC" />
+                <action android:name="dev.findex.agent.action.SEARCH" />
+                <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
+            </intent-filter>
+        </receiver>
+        <!-- The Tasker/Locale plugin action editor (Tasker: Action → Plugin → findex). -->
+        <activity
+            android:name=".PluginEditActivity"
+            android:exported="true"
+            android:label="findex"
+            android:icon="@mipmap/ic_launcher"
+            tools:ignore="ExportedActivity">
+            <intent-filter>
+                <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
+            </intent-filter>
+        </activity>
         <!-- "Sync now" runs as a short dataSync foreground job (WorkManager's own service). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
