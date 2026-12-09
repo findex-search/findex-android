@@ -107,6 +107,31 @@ fun SettingsScreen() {
                 "instead of Offline. Off: online only while the app is open or syncing.",
             style = MaterialTheme.typography.bodySmall,
         )
+        var serve by remember { mutableStateOf(Wake.serveFiles(ctx)) }
+        SwitchRow("Let my other devices open files from this phone", serve) {
+            serve = it
+            Wake.setServeFiles(ctx, it)
+        }
+        Text(
+            "While connected, your other devices can open and preview files and see thumbnails from " +
+                "this phone. Your keys and app data are never sent.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        var wake by remember { mutableStateOf(Wake.enabled(ctx)) }
+        SwitchRow("Wake on demand (UnifiedPush)", wake) {
+            wake = it
+            Wake.setEnabled(ctx, it)
+        }
+        Text(
+            when {
+                !wake -> "Off: files on this phone open only while the app is open or syncing."
+                Wake.distributor(ctx) == null ->
+                    "No UnifiedPush app found: install ntfy (pointed at your ntfy server) to wake this phone when a file is wanted."
+                Wake.endpoint(ctx).isNullOrEmpty() -> "Registering with ${Wake.distributor(ctx)}…"
+                else -> "Ready through ${Wake.distributor(ctx)}: opening a file from this phone wakes it within seconds."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
         HorizontalDivider()
         Text("Automation", style = MaterialTheme.typography.titleMedium)
         var automation by remember { mutableStateOf(Automation.enabled(ctx)) }

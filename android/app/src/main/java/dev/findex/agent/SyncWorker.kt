@@ -195,6 +195,18 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val TAG = "findex"
         private val running = java.util.concurrent.atomic.AtomicBoolean(false)
 
+        /** The short foreground notice an expedited wake-up connection may need on older Androids. */
+        fun quietForeground(c: Context): ForegroundInfo {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Sync", NotificationManager.IMPORTANCE_LOW))
+            val n = NotificationCompat.Builder(c, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                .setContentTitle("findex is sending a file")
+                .setSilent(true)
+                .build()
+            return ForegroundInfo(5, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        }
+
         /** A sync run is going on in this process. */
         fun isRunning() = running.get()
         const val KEY_LABEL = "label"

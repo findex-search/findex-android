@@ -28,7 +28,7 @@ class CheckInWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (!Agent.enrolled(ctx) || SyncWorker.isRunning() || Presence.connected()) return Result.success()
         return withContext(Dispatchers.IO) {
             try {
-                checkIn(Agent.stateDir(ctx).path)
+                checkIn(Agent.stateDir(ctx).path, Wake.endpoint(ctx))
             } catch (e: AgentException) {
                 Log.w("findex", "check-in failed: ${e.message}")
             }
@@ -45,6 +45,14 @@ class CheckInWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun setEnabled(c: Context, on: Boolean) {
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("enabled", on) }
             schedule(c)
+        }
+
+        /** A check-in right away (a new push endpoint to report). */
+        fun now(c: Context) {
+            val req = androidx.work.OneTimeWorkRequestBuilder<CheckInWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(c).enqueueUniqueWork("check-in-now", androidx.work.ExistingWorkPolicy.REPLACE, req)
         }
 
         fun schedule(c: Context) {

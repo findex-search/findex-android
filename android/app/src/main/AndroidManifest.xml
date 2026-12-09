@@ -73,6 +73,14 @@
                 <action android:name="com.twofortyfouram.locale.intent.action.EDIT_SETTING" />
             </intent-filter>
         </activity>
+        <!-- Wake-up pushes and endpoint changes from the UnifiedPush distributor (e.g. ntfy). -->
+        <service
+            android:name=".FindexPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <!-- "Sync now" runs as a short dataSync foreground job (WorkManager's own service). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

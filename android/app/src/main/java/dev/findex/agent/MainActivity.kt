@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         Presence.shown(this)
         CheckInWorker.schedule(this)
+        Wake.register(this)
     }
 
     override fun onPause() {

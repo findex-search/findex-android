@@ -142,7 +142,8 @@ pub fn sync_piped(
 static OFFLINE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// Keeps this phone connected to the Server without syncing, so it shows as online while the
-/// app is on screen. Blocks until [`go_offline`]; reconnects after network errors.
+/// app is on screen or after a wake-up push, and, with `serve_files`, serves Transfers and Live
+/// Thumbnails below `root`. Blocks until [`go_offline`]; reconnects after network errors.
 ///
 /// # Errors
 /// Refusals (revoked Device), unreadable state.
@@ -151,12 +152,26 @@ static OFFLINE: tokio::sync::Notify = tokio::sync::Notify::const_new();
     clippy::needless_pass_by_value,
     reason = "UniFFI passes Kotlin strings as owned values"
 )]
-pub fn stay_online(state_dir: String, root: String) -> Result<(), AgentError> {
+pub fn stay_online(
+    state_dir: String,
+    root: String,
+    serve_files: bool,
+    push: Option<String>,
+) -> Result<(), AgentError> {
     block_on(async {
-        let serve = findex_agent::Serve::default();
+        // "Let my other devices open files from this phone": Transfers and Live Thumbnails.
+        let serve = findex_agent::Serve {
+            transfers: serve_files,
+            thumbnails: serve_files,
+            ..findex_agent::Serve::default()
+        };
         loop {
-            let session =
-                findex_agent::stay_online(Path::new(&state_dir), Path::new(&root), &serve);
+            let session = findex_agent::stay_online(
+                Path::new(&state_dir),
+                Path::new(&root),
+                &serve,
+                push.as_deref(),
+            );
             tokio::select! {
                 r = session => {
                     let e = match r {
@@ -194,6 +209,9 @@ pub fn go_offline() {
     clippy::needless_pass_by_value,
     reason = "UniFFI passes Kotlin strings as owned values"
 )]
-pub fn check_in(state_dir: String) -> Result<(), AgentError> {
-    block_on(findex_agent::check_in(Path::new(&state_dir)))
+pub fn check_in(state_dir: String, push: Option<String>) -> Result<(), AgentError> {
+    block_on(findex_agent::check_in(
+        Path::new(&state_dir),
+        push.as_deref(),
+    ))
 }

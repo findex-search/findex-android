@@ -13,8 +13,8 @@ android {
         applicationId = "dev.findex.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
-        versionName = "0.8.0"
+        versionCode = 20
+        versionName = "0.9.1"
     }
     buildTypes {
         release {
@@ -50,5 +50,7 @@ dependencies {
     // Optional shell-user access (Android/data, Android/obb) through the Shizuku app.
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Wake-up pushes from a self-hosted UnifiedPush distributor (ntfy), no Google services.
+    implementation("org.unifiedpush.android:connector:3.3.6")
     testImplementation("junit:junit:4.13.2")
 }

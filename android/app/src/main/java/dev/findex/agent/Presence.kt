@@ -21,6 +21,12 @@ object Presence {
     @Volatile
     private var running: Thread? = null
 
+    /** Drops and reopens the connection (to report a new push endpoint). */
+    fun reconnect(context: Context) {
+        stop()
+        if (visible) start(context.applicationContext)
+    }
+
     /** The on-screen connection is open. */
     fun connected() = running?.isAlive == true
 
@@ -53,7 +59,7 @@ object Presence {
         if (paused || running?.isAlive == true || !Agent.enrolled(ctx)) return
         running = thread(name = "findex-online") {
             try {
-                stayOnline(Agent.stateDir(ctx).path, android.os.Environment.getExternalStorageDirectory().path)
+                stayOnline(Agent.stateDir(ctx).path, WakeWorker.SERVE_ROOT, Wake.serveFiles(ctx), Wake.endpoint(ctx))
             } catch (e: AgentException) {
                 Log.w("findex", "online connection ended: ${e.message}")
             }
