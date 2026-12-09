@@ -53,6 +53,12 @@ data class Disk(
     val rotational: Boolean?,
     val health: String?,
     val temperatureC: Int?,
+    val firmware: String?,
+    val powerOnHours: Long?,
+    val powerCycles: Long?,
+    val wearPercent: Int?,
+    val badSectors: Long?,
+    val device: String?,
 ) {
     /** "“Data” · WD Red · SATA (ata3) · HDD · 34 °C". */
     fun facts(): String = listOfNotNull(
@@ -64,10 +70,36 @@ data class Disk(
         },
         rotational?.let { if (it) "HDD" else "SSD" },
         "removable".takeIf { removable },
-        temperatureC?.let { "$it °C" },
-        health?.let { "SMART $it" },
-        serial?.let { "S/N $it" },
     ).joinToString(" · ")
+
+    /** "Health: OK · Hours: 41,000 · Cycles: 6,364 · Wear: 7 % · Bad sectors: 0 · Temp: 36 °C". */
+    fun smart(): String = listOfNotNull(
+        health?.let { "Health: ${if (it == "ok") "OK" else it.uppercase()}" },
+        powerOnHours?.let { "Hours: %,d".format(it) },
+        powerCycles?.let { "Cycles: %,d".format(it) },
+        wearPercent?.let { "Wear: $it %" },
+        badSectors?.let { "Bad sectors: %,d".format(it) },
+        temperatureC?.let { "Temp: $it °C" },
+    ).joinToString(" · ")
+
+    /** Every known field with its label (the serial number only appears here). */
+    fun fields(): List<Pair<String, String>> = listOfNotNull(
+        label?.let { "Label" to it },
+        model?.let { "Model" to it },
+        serial?.let { "Serial number" to it },
+        firmware?.let { "Firmware" to it },
+        bus?.let { "Connection" to it.uppercase() },
+        port?.let { "Port" to it },
+        rotational?.let { "Type" to if (it) "Hard disk (HDD)" else "Solid state (SSD)" },
+        ("Removable" to "yes").takeIf { removable },
+        health?.let { "Health" to if (it == "ok") "OK" else it },
+        powerOnHours?.let { "Power-on hours" to "%,d".format(it) },
+        powerCycles?.let { "Power cycles" to "%,d".format(it) },
+        wearPercent?.let { "Wear" to "$it %" },
+        badSectors?.let { "Bad sectors" to "%,d".format(it) },
+        temperatureC?.let { "Temperature" to "$it °C" },
+        device?.let { "Device" to it },
+    )
 
     companion object {
         fun parse(o: org.json.JSONObject): Disk {
@@ -86,6 +118,12 @@ data class Disk(
                 rotational = if (o.isNull("rotational")) null else o.optBoolean("rotational"),
                 health = s("health"),
                 temperatureC = l("temperature_c")?.toInt(),
+                firmware = s("firmware"),
+                powerOnHours = l("power_on_hours"),
+                powerCycles = l("power_cycles"),
+                wearPercent = l("wear_percent")?.toInt(),
+                badSectors = l("bad_sectors"),
+                device = s("device"),
             )
         }
     }
@@ -97,8 +135,12 @@ data class SourceDevice(
     val name: String,
     val owner: String,
     val online: Boolean,
+    /** offline, online, syncing, sending */
+    val state: String,
+    val rateBps: Long?,
     val revoked: Boolean,
     val lastSeenNs: Long?,
+    val lastSyncedNs: Long?,
     val volumes: List<SourceVolume>,
 )
 
@@ -198,8 +240,11 @@ object SearchApi {
                     name = d.optString("name"),
                     owner = d.optString("owner"),
                     online = d.optString("availability") == "online",
+                    state = d.optString("state").ifEmpty { if (d.optString("availability") == "online") "online" else "offline" },
+                    rateBps = if (d.isNull("rate_bps")) null else d.optLong("rate_bps"),
                     revoked = d.optBoolean("revoked"),
                     lastSeenNs = if (d.isNull("last_seen_ns")) null else d.optLong("last_seen_ns"),
+                    lastSyncedNs = if (d.isNull("last_synced_ns")) null else d.optLong("last_synced_ns"),
                     volumes = (0 until vols.length()).map { j ->
                         val v = vols.getJSONObject(j)
                         SourceVolume(

@@ -137,3 +137,49 @@ pub fn sync_piped(
         &findex_agent::Serve::default(),
     )))
 }
+
+/// Wakes [`stay_online`] so it disconnects.
+static OFFLINE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Keeps this phone connected to the Server without syncing, so it shows as online while the
+/// app is on screen. Blocks until [`go_offline`]; reconnects after network errors.
+///
+/// # Errors
+/// Refusals (revoked Device), unreadable state.
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes Kotlin strings as owned values"
+)]
+pub fn stay_online(state_dir: String, root: String) -> Result<(), AgentError> {
+    block_on(async {
+        let serve = findex_agent::Serve::default();
+        loop {
+            let session =
+                findex_agent::stay_online(Path::new(&state_dir), Path::new(&root), &serve);
+            tokio::select! {
+                r = session => {
+                    let e = match r {
+                        Ok(()) => continue,
+                        Err(e) => e,
+                    };
+                    if e.downcast_ref::<findex_agent::Fatal>().is_some() {
+                        return Err(e);
+                    }
+                }
+                () = OFFLINE.notified() => return Ok(()),
+            }
+            // Network gone: try again shortly, unless the app leaves the screen meanwhile.
+            tokio::select! {
+                () = tokio::time::sleep(std::time::Duration::from_secs(10)) => {}
+                () = OFFLINE.notified() => return Ok(()),
+            }
+        }
+    })
+}
+
+/// Ends [`stay_online`] (the app left the screen, or a sync needs the connection).
+#[uniffi::export]
+pub fn go_offline() {
+    OFFLINE.notify_waiters();
+}

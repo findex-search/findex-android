@@ -42,10 +42,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Log.i(TAG, "another sync is already running; skipping this one")
             return Result.success()
         }
+        // The Server keeps one connection per Device: the sync takes over from presence.
+        Presence.pause()
         try {
             return runSync(ctx)
         } finally {
             running.set(false)
+            Presence.resume(ctx)
         }
     }
 

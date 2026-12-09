@@ -47,6 +47,16 @@ class MainActivity : ComponentActivity() {
         searchRequest++
     }
 
+    override fun onResume() {
+        super.onResume()
+        Presence.shown(this)
+    }
+
+    override fun onPause() {
+        Presence.hidden()
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         takeQuery(intent)

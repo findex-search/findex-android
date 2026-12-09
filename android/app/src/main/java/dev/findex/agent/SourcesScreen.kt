@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -92,15 +96,16 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolu
     val ctx = LocalContext.current
     val size = { b: Long -> Formatter.formatShortFileSize(ctx, b) }
     val seen = d.lastSeenNs?.let { DateUtils.getRelativeTimeSpanString(it / 1_000_000) } ?: "never"
+    val synced = d.lastSyncedNs?.let { DateUtils.getRelativeTimeSpanString(it / 1_000_000) } ?: "never"
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                (if (d.online) "● " else "○ ") + d.name + (if (admin) "  ·  ${d.owner}" else "") +
+                (if (d.state == "offline") "○ " else "● ") + d.name + (if (admin) "  ·  ${d.owner}" else "") +
                     (if (d.revoked) "  ·  revoked" else ""),
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                "${if (d.online) "online" else "offline"} · last seen $seen · " +
+                "${stateText(d)} · Last seen: $seen · Last synced: $synced · " +
                     "${d.volumes.sumOf { it.items }} items · ${size(d.volumes.sumOf { it.size })}",
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -133,8 +138,50 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolu
                     disk.facts().takeIf { it.isNotEmpty() }?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp))
                     }
+                    disk.smart().takeIf { it.isNotEmpty() }?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (disk.health == "failing") MaterialTheme.colorScheme.error else Color.Unspecified,
+                            modifier = Modifier.padding(start = 36.dp),
+                        )
+                    }
+                    // "Details" shows every field with its label, serial number included.
+                    var details by remember { mutableStateOf(false) }
+                    TextButton(onClick = { details = true }, modifier = Modifier.padding(start = 28.dp)) { Text("Details") }
+                    if (details) {
+                        AlertDialog(
+                            onDismissRequest = { details = false },
+                            confirmButton = { TextButton(onClick = { details = false }) { Text("Close") } },
+                            title = { Text(v.indexRoots.joinToString(", ").ifEmpty { v.mountPoint }) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    for ((k, value) in disk.fields()) {
+                                        Row {
+                                            Text(k, style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(120.dp))
+                                            Text(value, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** "Online", "Syncing", "Sending files (53 Mbit/s)", "Offline". */
+fun stateText(d: SourceDevice): String = when (d.state) {
+    "sending" -> d.rateBps?.let { "Sending files (${bitrate(it)})" } ?: "Sending files"
+    "syncing" -> "Syncing"
+    "online" -> "Online"
+    else -> "Offline"
+}
+
+fun bitrate(bps: Long): String = when {
+    bps >= 1_000_000_000 -> "%.1f Gbit/s".format(bps / 1e9)
+    bps >= 1_000_000 -> "${bps / 1_000_000} Mbit/s"
+    else -> "${maxOf(1, bps / 1_000)} kbit/s"
 }

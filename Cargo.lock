@@ -432,7 +432,7 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 [[package]]
 name = "findex-agent"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-agent?tag=v0.5.1#7c1d801a15f661f75a8f62c2f2923c7a187fe66e"
+source = "git+https://github.com/findex-search/findex-agent?tag=v0.7.0#e0b2dc3784c464baec0ef4f49ba4f3554825c0d4"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -444,6 +444,7 @@ dependencies = [
  "prost",
  "rustix",
  "rustls",
+ "serde_json",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -466,7 +467,7 @@ dependencies = [
 [[package]]
 name = "findex-catalog"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.10.0#9fea1d24ac5e79633ad8c02276f28a9ac10de7b7"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.11.0#8b7d61113f5f86c8d40597521841bad628a7472a"
 dependencies = [
  "findex-proto",
  "prost",
@@ -477,7 +478,7 @@ dependencies = [
 [[package]]
 name = "findex-proto"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.10.0#9fea1d24ac5e79633ad8c02276f28a9ac10de7b7"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.11.0#8b7d61113f5f86c8d40597521841bad628a7472a"
 dependencies = [
  "prost",
  "prost-build",
@@ -487,7 +488,7 @@ dependencies = [
 [[package]]
 name = "findex-sync"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.10.0#9fea1d24ac5e79633ad8c02276f28a9ac10de7b7"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.11.0#8b7d61113f5f86c8d40597521841bad628a7472a"
 dependencies = [
  "ed25519-dalek",
  "findex-catalog",
