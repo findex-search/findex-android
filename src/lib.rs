@@ -50,6 +50,25 @@ pub fn enroll(state_dir: String, code: String) -> Result<(), AgentError> {
     block_on(findex_agent::enroll(Path::new(&state_dir), code.trim()))
 }
 
+/// Wakes the sync runs that are going on right now, so they end early.
+static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// Runs a sync until it ends or [`stop_sync`] is called. Stopping drops the connection like a
+/// lost network would: the next run catches up from the stored Cursor.
+async fn stoppable(sync: impl Future<Output = anyhow::Result<u64>>) -> anyhow::Result<u64> {
+    tokio::select! {
+        done = sync => done,
+        () = STOP.notified() => anyhow::bail!("stopped by the app"),
+    }
+}
+
+/// Ends the sync runs going on right now (the battery rules no longer allow them). They return
+/// an error; a later run continues where they left off.
+#[uniffi::export]
+pub fn stop_sync() {
+    STOP.notify_waiters();
+}
+
 fn mode(active: bool) -> findex_agent::Mode {
     if active {
         findex_agent::Mode::Active
@@ -77,13 +96,13 @@ pub fn sync_once(
     let source = findex_agent::Source::Local {
         excludes: excludes.into_iter().map(PathBuf::from).collect(),
     };
-    block_on(findex_agent::sync(
+    block_on(stoppable(findex_agent::sync(
         Path::new(&state_dir),
         Path::new(&root),
         source,
         mode(active),
         false,
-    ))
+    )))
 }
 
 /// Syncs `root` from a walk the scan helper (`libfindex_scan.so`, run as root or as the shell
@@ -106,11 +125,11 @@ pub fn sync_piped(
     let input = std::fs::File::open(&pipe_path).map_err(|e| AgentError::Failed {
         detail: format!("scan helper pipe {pipe_path}: {e}"),
     })?;
-    block_on(findex_agent::sync(
+    block_on(stoppable(findex_agent::sync(
         Path::new(&state_dir),
         Path::new(&root),
         findex_agent::Source::piped(Box::new(input)),
         mode(active),
         false,
-    ))
+    )))
 }

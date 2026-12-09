@@ -20,8 +20,12 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.findex_android.AgentException
+import uniffi.findex_android.stopSync
 import java.util.concurrent.TimeUnit
 
 /**
@@ -51,25 +55,31 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 BatteryPolicy.Verdict.Go -> {}
                 is BatteryPolicy.Verdict.Wait -> {
                     Status.save(ctx, "Background sync waiting: ${v.reason}", ok = true)
-                    later(ctx, v.ms)
-                    return Result.success()
+                    BatteryPolicy.setOwed(ctx, true)
+                    return waitCharging(v.ms)
                 }
-                is BatteryPolicy.Verdict.Stop -> {
-                    Status.save(ctx, "Background sync paused: ${v.reason}", ok = true)
-                    // With "only while charging", plugging in starts the next attempt.
-                    if (BatteryPolicy.settings(ctx).onlyCharging) whenCharging(ctx)
-                    return Result.success()
-                }
+                is BatteryPolicy.Verdict.Stop -> return paused(v.reason)
             }
+            // Set by the watch below when the rules end this target's sync early.
+            var stopped: String? = null
             setProgress(workDataOf(KEY_LABEL to t.label, KEY_STEP to i + 1, KEY_STEPS to targets.size))
             try {
-                total += withContext(Dispatchers.IO) { Runner.sync(ctx, level, t, active) }.toLong()
+                total += coroutineScope {
+                    val watch = if (active) null else launch { stopped = watchBattery(ctx) }
+                    try {
+                        withContext(Dispatchers.IO) { Runner.sync(ctx, level, t, active) }.toLong()
+                    } finally {
+                        watch?.cancel()
+                    }
+                }
             } catch (e: AgentException.Refused) {
                 Status.save(ctx, "Refused by the server: ${e.detail}. Enroll again.", ok = false)
                 return Result.failure()
             } catch (e: AgentException.Failed) {
+                stopped?.let { return paused(it) }
                 failed += "${t.label}: ${e.detail}"
             } catch (e: HelperException) {
+                stopped?.let { return paused(it) }
                 failed += "${t.label}: ${e.message}"
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -79,6 +89,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 failed += "${t.label}: $e"
             }
         }
+        if (!active) BatteryPolicy.setOwed(ctx, false)
         return if (failed.isEmpty()) {
             Log.i(TAG, "sync run done: $total entries")
             Status.save(ctx, "Synced $total entries (${level.label})", ok = true)
@@ -87,6 +98,48 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Log.w(TAG, "sync run failed: $total entries; $failed")
             Status.save(ctx, "Synced $total entries; failed:\n${failed.joinToString("\n")}", ok = false)
             again(active)
+        }
+    }
+
+    /** The battery rules put this background run off; with "only while charging", plugging in starts the next. */
+    private fun paused(reason: String): Result {
+        val ctx = applicationContext
+        Log.i(TAG, "background sync paused: $reason")
+        Status.save(ctx, "Background sync paused: $reason", ok = true)
+        BatteryPolicy.setOwed(ctx, true)
+        if (BatteryPolicy.settings(ctx).onlyCharging) whenCharging(ctx)
+        return Result.success()
+    }
+
+    /**
+     * Charging, but not for long enough yet: stays here for the rest of the wait and hears the
+     * charger being pulled, which ends the wait (plugging in again starts it from zero). A job may
+     * only run for a few minutes, so a long wait continues in a follow-up job.
+     */
+    private suspend fun waitCharging(ms: Long): Result {
+        val ctx = applicationContext
+        val pulled = withTimeoutOrNull(minOf(ms, WAIT_CHUNK_MS)) { BatteryPolicy.awaitUnplug(ctx) } != null
+        if (pulled) {
+            BatteryPolicy.unplugged(ctx)
+            return paused("unplugged before the wait was over")
+        }
+        later(ctx, 0) // checks again: goes on waiting, or syncs with a fresh time budget
+        return Result.success()
+    }
+
+    /**
+     * Watches the battery rules while one target syncs and ends that sync when they say stop
+     * (unplugged for longer than the grace time, or below the minimum level). Returns the reason.
+     */
+    private suspend fun watchBattery(ctx: Context): String {
+        while (true) {
+            // Wakes at once when the charger is pulled, so the grace time counts from that moment.
+            withTimeoutOrNull(WATCH_MS) { BatteryPolicy.awaitUnplug(ctx) }
+            val v = BatteryPolicy.check(ctx, running = true)
+            if (v is BatteryPolicy.Verdict.Stop) {
+                stopSync()
+                return v.reason
+            }
         }
     }
 
@@ -118,6 +171,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         const val KEY_STEP = "step"
         const val KEY_STEPS = "steps"
         private const val CHANNEL = "sync"
+        private const val WATCH_MS = 15_000L
+        private const val WAIT_CHUNK_MS = 8 * 60_000L
         const val PERIODIC = "periodic-sync"
         const val NOW = "sync-now"
         const val NOW_TAG = "now"
@@ -161,7 +216,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                         .build(),
                 )
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.KEEP, req)
+            // REPLACE: the run that asks may be the previous such attempt itself, which KEEP would keep.
+            WorkManager.getInstance(context).enqueueUniqueWork(LATER, ExistingWorkPolicy.REPLACE, req)
         }
 
         fun syncNow(context: Context) {

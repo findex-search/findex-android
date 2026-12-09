@@ -1,10 +1,14 @@
 package dev.findex.agent
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * When background syncs may run. Both rules can be on; then both must allow it.
@@ -103,6 +107,40 @@ object BatteryPolicy {
         }
         return verdict to mem
     }
+
+    /** Records the moment the charger was pulled, so a later plug-in starts its wait from zero. */
+    fun unplugged(c: Context, now: Long = System.currentTimeMillis()) = prefs(c).edit {
+        putLong("chargingSince", -1)
+        putLong("unpluggedSince", now)
+    }
+
+    /**
+     * Returns when the charger is pulled. Android sends this event only to running apps, so it is
+     * used while a background sync waits or runs; a start on plugging in comes from WorkManager's
+     * charging constraint instead.
+     */
+    suspend fun awaitUnplug(c: Context) = suspendCancellableCoroutine { cont ->
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                context.unregisterReceiver(this)
+                if (cont.isActive) cont.resume(Unit)
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_POWER_DISCONNECTED)
+        ContextCompat.registerReceiver(c, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        cont.invokeOnCancellation {
+            try {
+                c.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) {
+                // The event arrived just before: already unregistered.
+            }
+        }
+    }
+
+    /** A background sync was put off by these rules and should run once they allow it. */
+    fun owed(c: Context): Boolean = prefs(c).getBoolean("owed", false)
+
+    fun setOwed(c: Context, owed: Boolean) = prefs(c).edit { putBoolean("owed", owed) }
 
     /** Checks the live battery against the settings and records the new memory. */
     fun check(c: Context, running: Boolean): Verdict {
