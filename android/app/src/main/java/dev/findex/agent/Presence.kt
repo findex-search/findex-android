@@ -59,7 +59,7 @@ object Presence {
         if (paused || running?.isAlive == true || !Agent.enrolled(ctx)) return
         running = thread(name = "findex-online") {
             try {
-                stayOnline(Agent.stateDir(ctx).path, WakeWorker.SERVE_ROOT, Wake.serveFiles(ctx), Wake.endpoint(ctx))
+                stayOnline(Agent.stateDir(ctx).path, Wake.serveRoots(ctx), Wake.serveFiles(ctx), Wake.endpoint(ctx))
             } catch (e: AgentException) {
                 Log.w("findex", "online connection ended: ${e.message}")
             }

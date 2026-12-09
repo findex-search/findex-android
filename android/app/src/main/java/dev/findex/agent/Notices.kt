@@ -61,7 +61,8 @@ object Notices {
             1,
             Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(Automation.EXTRA_QUERY, query),
+                .putExtra(Automation.EXTRA_QUERY, query)
+                .putExtra(Automation.EXTRA_TOKEN, Automation.ownToken(context)),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(context, SEARCH_CHANNEL)

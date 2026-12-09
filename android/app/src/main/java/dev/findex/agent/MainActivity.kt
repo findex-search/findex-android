@@ -41,8 +41,10 @@ class MainActivity : ComponentActivity() {
 
     private fun takeQuery(i: Intent?) {
         val q = i?.getStringExtra(Automation.EXTRA_QUERY) ?: return
-        // A SEARCH intent can come from any app; our own notification has no action set.
-        if (i.action == Automation.SEARCH && !Automation.enabled(this)) return
+        // Any app can start this activity: take a query from our own notification (it carries
+        // this installation's token), or from a SEARCH intent when automation is allowed.
+        val own = i.getStringExtra(Automation.EXTRA_TOKEN) == Automation.ownToken(this)
+        if (!own && !(i.action == Automation.SEARCH && Automation.enabled(this))) return
         PendingQuery.set(q)
         searchRequest++
     }

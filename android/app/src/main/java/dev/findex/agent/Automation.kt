@@ -46,6 +46,19 @@ object Automation {
     fun setEnabled(c: Context, on: Boolean) =
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("enabled", on) }
 
+    /** Marks the app's own intents (its notification), which other apps can't forge. */
+    const val EXTRA_TOKEN = "dev.findex.agent.extra.TOKEN"
+
+    /** A random secret of this installation, made on first use. */
+    fun ownToken(c: Context): String {
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        p.getString("token", null)?.let { return it }
+        val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        val t = bytes.joinToString("") { "%02x".format(it) }
+        p.edit { putString("token", t) }
+        return t
+    }
+
     /** Runs one action; returns why it didn't, or null. */
     fun run(c: Context, action: String, query: String?): String? {
         if (!enabled(c)) return "automation is off (findex → Settings → Automation)"

@@ -98,7 +98,7 @@ pub fn sync_once(
     };
     block_on(stoppable(findex_agent::sync(
         Path::new(&state_dir),
-        Path::new(&root),
+        &[PathBuf::from(&root)],
         source,
         mode(active),
         false,
@@ -129,7 +129,7 @@ pub fn sync_piped(
     })?;
     block_on(stoppable(findex_agent::sync(
         Path::new(&state_dir),
-        Path::new(&root),
+        &[PathBuf::from(&root)],
         findex_agent::Source::piped(Box::new(input)),
         mode(active),
         false,
@@ -140,6 +140,22 @@ pub fn sync_piped(
 
 /// Wakes [`stay_online`] so it disconnects.
 static OFFLINE: tokio::sync::Notify = tokio::sync::Notify::const_new();
+/// Bumped by every [`go_offline`]; a [`stay_online`] that started before ends even when the
+/// notification came while it wasn't waiting (connecting, or between attempts).
+static OFFLINE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Resolves once [`go_offline`] was called after generation `since`.
+async fn offline_since(since: u64) {
+    loop {
+        let n = OFFLINE.notified();
+        tokio::pin!(n);
+        n.as_mut().enable();
+        if OFFLINE_GEN.load(std::sync::atomic::Ordering::SeqCst) != since {
+            return;
+        }
+        n.await;
+    }
+}
 
 /// Keeps this phone connected to the Server without syncing, so it shows as online while the
 /// app is on screen or after a wake-up push, and, with `serve_files`, serves Transfers and Live
@@ -154,24 +170,27 @@ static OFFLINE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 )]
 pub fn stay_online(
     state_dir: String,
-    root: String,
+    roots: Vec<String>,
     serve_files: bool,
     push: Option<String>,
 ) -> Result<(), AgentError> {
+    let since = OFFLINE_GEN.load(std::sync::atomic::Ordering::SeqCst);
+    let roots: Vec<PathBuf> = roots.iter().map(PathBuf::from).collect();
     block_on(async {
         // "Let my other devices open files from this phone": Transfers and Live Thumbnails.
         let serve = findex_agent::Serve {
             transfers: serve_files,
             thumbnails: serve_files,
+            // Other apps' private folders stay private even when the user syncs them.
+            deny: roots
+                .iter()
+                .flat_map(|r| [r.join("Android/data"), r.join("Android/obb")])
+                .collect(),
             ..findex_agent::Serve::default()
         };
         loop {
-            let session = findex_agent::stay_online(
-                Path::new(&state_dir),
-                Path::new(&root),
-                &serve,
-                push.as_deref(),
-            );
+            let session =
+                findex_agent::stay_online(Path::new(&state_dir), &roots, &serve, push.as_deref());
             tokio::select! {
                 r = session => {
                     let e = match r {
@@ -182,12 +201,12 @@ pub fn stay_online(
                         return Err(e);
                     }
                 }
-                () = OFFLINE.notified() => return Ok(()),
+                () = offline_since(since) => return Ok(()),
             }
             // Network gone: try again shortly, unless the app leaves the screen meanwhile.
             tokio::select! {
                 () = tokio::time::sleep(std::time::Duration::from_secs(10)) => {}
-                () = OFFLINE.notified() => return Ok(()),
+                () = offline_since(since) => return Ok(()),
             }
         }
     })
@@ -196,6 +215,7 @@ pub fn stay_online(
 /// Ends [`stay_online`] (the app left the screen, or a sync needs the connection).
 #[uniffi::export]
 pub fn go_offline() {
+    OFFLINE_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     OFFLINE.notify_waiters();
 }
 

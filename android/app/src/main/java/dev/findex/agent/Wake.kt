@@ -50,6 +50,10 @@ object Wake {
     /** "Let my other devices open files from this phone" (Transfers and thumbnails). */
     fun serveFiles(c: Context) = prefs(c).getBoolean("serveFiles", false)
 
+    /** Where other Devices may open Files: only the storage volumes this phone syncs. */
+    fun serveRoots(c: Context): List<String> =
+        Choices.targets(c, Choices.level(c)).map { it.root }.filter { it != Choices.DATA }
+
     fun setServeFiles(c: Context, on: Boolean) = prefs(c).edit { putBoolean("serveFiles", on) }
 
     /** The endpoint to report at the next check-in ("" = forget it on the Server). */
@@ -102,7 +106,7 @@ class WakeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         if (!Agent.enrolled(ctx) || Presence.connected() || SyncWorker.isRunning()) return Result.success()
         val t = thread(name = "findex-wake") {
             try {
-                stayOnline(Agent.stateDir(ctx).path, SERVE_ROOT, Wake.serveFiles(ctx), Wake.endpoint(ctx))
+                stayOnline(Agent.stateDir(ctx).path, Wake.serveRoots(ctx), Wake.serveFiles(ctx), Wake.endpoint(ctx))
             } catch (e: AgentException) {
                 Log.w("findex", "wake connection ended: ${e.message}")
             }
@@ -118,8 +122,6 @@ class WakeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     companion object {
         private const val NAME = "wake"
         private const val ONLINE_MS = 2 * 60_000L
-        /** Every storage volume (internal, SD cards, USB drives). */
-        const val SERVE_ROOT = "/storage"
 
         fun start(c: Context) {
             val req = OneTimeWorkRequestBuilder<WakeWorker>()

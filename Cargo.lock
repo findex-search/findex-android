@@ -432,7 +432,7 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 [[package]]
 name = "findex-agent"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-agent?tag=v0.8.1#55489ac5066c8737bb1d33165a88e62cbaead895"
+source = "git+https://github.com/findex-search/findex-agent?tag=v0.9.1#746171a3f0e4c1757e1fc1897bcd86189268e0ca"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
