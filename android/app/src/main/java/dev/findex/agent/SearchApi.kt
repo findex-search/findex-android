@@ -23,6 +23,19 @@ data class Hit(
 
 data class Page(val total: Long, val hits: List<Hit>)
 
+/** One Volume of a [SourceDevice]. */
+data class SourceVolume(val mountPoint: String, val filesystem: String?, val items: Long, val folders: Long, val size: Long)
+
+/** A Device with its owner and Volumes (`GET /api/v1/sources`). */
+data class SourceDevice(
+    val name: String,
+    val owner: String,
+    val online: Boolean,
+    val revoked: Boolean,
+    val lastSeenNs: Long?,
+    val volumes: List<SourceVolume>,
+)
+
 /** The token was refused (revoked, or the Server was reset): log in again. */
 class Unauthorized : IOException("not logged in")
 
@@ -72,6 +85,11 @@ object SearchApi {
             when (c.responseCode) {
                 200 -> {}
                 401 -> throw Unauthorized()
+                // A Query the Server can't run: show its reason (unsupported Filter, bad value).
+                400 -> throw IOException(
+                    runCatching { JSONObject(c.errorStream.bufferedReader().readText()).getString("error") }
+                        .getOrDefault("Invalid search"),
+                )
                 else -> throw IOException("Search failed: HTTP ${c.responseCode}")
             }
             val json = JSONObject(c.inputStream.bufferedReader().readText())
@@ -89,6 +107,45 @@ object SearchApi {
                 )
             }
             return Page(json.optLong("total"), hits)
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Devices and Volumes; all Users' Devices when [admin] comes back true. */
+    fun sources(base: String, token: String): Pair<Boolean, List<SourceDevice>> {
+        val c = open("$base/api/v1/sources")
+        try {
+            c.setRequestProperty("Authorization", "Bearer $token")
+            when (c.responseCode) {
+                200 -> {}
+                401 -> throw Unauthorized()
+                else -> throw IOException("Sources failed: HTTP ${c.responseCode}")
+            }
+            val json = JSONObject(c.inputStream.bufferedReader().readText())
+            val arr = json.getJSONArray("devices")
+            val devices = (0 until arr.length()).map { i ->
+                val d = arr.getJSONObject(i)
+                val vols = d.getJSONArray("volumes")
+                SourceDevice(
+                    name = d.optString("name"),
+                    owner = d.optString("owner"),
+                    online = d.optString("availability") == "online",
+                    revoked = d.optBoolean("revoked"),
+                    lastSeenNs = if (d.isNull("last_seen_ns")) null else d.optLong("last_seen_ns"),
+                    volumes = (0 until vols.length()).map { j ->
+                        val v = vols.getJSONObject(j)
+                        SourceVolume(
+                            mountPoint = v.optString("mount_point"),
+                            filesystem = if (v.isNull("filesystem")) null else v.optString("filesystem"),
+                            items = v.optLong("items"),
+                            folders = v.optLong("folders"),
+                            size = v.optLong("size"),
+                        )
+                    },
+                )
+            }
+            return json.optBoolean("admin") to devices
         } finally {
             c.disconnect()
         }

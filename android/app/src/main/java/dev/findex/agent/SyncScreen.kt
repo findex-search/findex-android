@@ -79,7 +79,10 @@ fun SyncScreen(tick: Int) {
                 HorizontalDivider()
                 TargetPicker(onChange = { edits++ })
                 HorizontalDivider()
-                Text("Syncs every 6 hours while the battery isn't low. Only names, sizes and dates leave the device.")
+                Text(
+                    "Syncs every ${Choices.intervalHours(ctx)} hours in the background (battery rules in Settings). " +
+                        "Only names, sizes and dates leave the device.",
+                )
                 Text(Status.text(ctx))
             }
             val running = syncProgress()

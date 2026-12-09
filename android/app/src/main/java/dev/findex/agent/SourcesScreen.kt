@@ -1,0 +1,90 @@
+package dev.findex.agent
+
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/** Devices and their Volumes, like Settings → Sources in the web UI (admins see everyone's). */
+@Composable
+fun SourcesScreen() {
+    val ctx = LocalContext.current
+    var reload by remember { mutableIntStateOf(0) }
+    var state by remember { mutableStateOf<Pair<Boolean, List<SourceDevice>>?>(null) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(reload) {
+        val base = SearchApi.baseUrl(ctx)
+        val token = TokenStore.load(ctx)
+        if (base == null || token == null) {
+            error = "Log in on the Search tab first."
+            return@LaunchedEffect
+        }
+        try {
+            state = withContext(Dispatchers.IO) { SearchApi.sources(base, token) }
+            error = ""
+        } catch (e: IOException) {
+            error = e.message ?: "failed"
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(if (state?.first == true) "All Devices of all Users" else "Your Devices", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = { reload++ }) { Text("Refresh") }
+        }
+        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+        val admin = state?.first == true
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(state?.second.orEmpty()) { d -> DeviceCard(d, admin) }
+        }
+    }
+}
+
+@Composable
+private fun DeviceCard(d: SourceDevice, admin: Boolean) {
+    val ctx = LocalContext.current
+    val size = { b: Long -> Formatter.formatShortFileSize(ctx, b) }
+    val seen = d.lastSeenNs?.let { DateUtils.getRelativeTimeSpanString(it / 1_000_000) } ?: "never"
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                (if (d.online) "● " else "○ ") + d.name + (if (admin) "  ·  ${d.owner}" else "") +
+                    (if (d.revoked) "  ·  revoked" else ""),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                "${if (d.online) "online" else "offline"} · last seen $seen · " +
+                    "${d.volumes.sumOf { it.items }} items · ${size(d.volumes.sumOf { it.size })}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            for (v in d.volumes) {
+                Text(
+                    "💽 ${v.mountPoint}${v.filesystem?.let { " ($it)" } ?: ""}: ${v.items} items, ${v.folders} folders, ${size(v.size)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
+    }
+}

@@ -58,14 +58,21 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Tabs(tick: Int) {
         // Search first once this device is enrolled; until then only Sync makes sense.
-        var tab by remember { mutableIntStateOf(if (Agent.enrolled(this)) 0 else 1) }
+        var tab by remember { mutableIntStateOf(if (Agent.enrolled(this)) 0 else 2) }
         Column(Modifier.safeDrawingPadding()) {
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Search") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Sync") })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Sources") })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Sync") })
+                Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Settings") })
             }
             Column(Modifier.padding(16.dp)) {
-                if (tab == 0) SearchScreen() else SyncScreen(tick)
+                when (tab) {
+                    0 -> SearchScreen()
+                    1 -> SourcesScreen()
+                    2 -> SyncScreen(tick)
+                    else -> SettingsScreen()
+                }
             }
         }
     }

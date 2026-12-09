@@ -32,6 +32,11 @@ object Choices {
             .filter { it.state == android.os.Environment.MEDIA_MOUNTED }
             .mapNotNull { v -> v.directory?.let { it.absolutePath to v.getDescription(context) } }
 
+    /** Hours between background syncs. */
+    fun intervalHours(context: Context): Int = prefs(context).getInt("intervalHours", 6)
+
+    fun setIntervalHours(context: Context, hours: Int) = prefs(context).edit { putInt("intervalHours", hours) }
+
     const val APP_FOLDERS = "appFolders"
     const val DATA = "/data"
 

@@ -45,6 +45,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val failed = mutableListOf<String>()
         val targets = Choices.targets(ctx, level)
         for ((i, t) in targets.withIndex()) {
+            // Background runs follow the battery rules before every target; "Sync now" doesn't.
+            val blocked = if (active) null else BatteryPolicy.blockReason(ctx)
+            if (blocked != null) {
+                Status.save(ctx, "Background sync paused: $blocked", ok = true)
+                return Result.success()
+            }
             setProgress(workDataOf(KEY_LABEL to t.label, KEY_STEP to i + 1, KEY_STEPS to targets.size))
             try {
                 total += withContext(Dispatchers.IO) { Runner.sync(ctx, level, t, active) }.toLong()
@@ -97,19 +103,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         const val PERIODIC = "periodic-sync"
         const val NOW = "sync-now"
 
-        /** Quiet Mode sync every 6 hours while the battery isn't low. */
-        fun schedule(context: Context) {
-            val req = PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS)
+        /** Quiet Mode sync every [Choices.intervalHours]; the battery rules are checked in the run. */
+        fun schedule(context: Context, replace: Boolean = false) {
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(Choices.intervalHours(context).toLong(), TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .setRequiresBatteryNotLow(true)
                         .build(),
                 )
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+                .enqueueUniquePeriodicWork(
+                    PERIODIC,
+                    if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP,
+                    req,
+                )
         }
 
         fun syncNow(context: Context) {

@@ -23,5 +23,5 @@ cargo run --release -p findex-android --bin uniffi-bindgen -- generate \
   --library "$target_dir/aarch64-linux-android/release/libfindex_android.so" \
   --language kotlin --no-format --out-dir "$out/kotlin"
 cd "$repo/android"
-./gradlew --no-daemon "assemble${variant^}" "lint${variant^}"
+./gradlew --no-daemon "assemble${variant^}" "lint${variant^}" "test${variant^}UnitTest"
 ls -l "app/build/outputs/apk/$variant/"

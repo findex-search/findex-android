@@ -24,8 +24,10 @@ Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-dev
    and streams the result back to the app. The helper only reads the filesystem: the Device
    Credential and the network stay in the app. If the chosen level isn't available at sync time
    (Shizuku stopped), the run syncs nothing rather than less, so nothing gets deleted.
-4. The app syncs every 6 hours while the battery isn't low; **Sync now** runs a full-speed sync
-   as a short foreground job.
+4. The app syncs in the background every 6 hours (1–24 in **Settings**); **Sync now** runs a
+   full-speed sync as a short foreground job. **Settings** also holds the battery rules for
+   background syncs: only while charging, and a minimum battery level, each with hysteresis
+   (both on: both must allow a sync). **Sources** lists your Devices and their Volumes (admins: all).
 5. **Search** tab: log in once with your findex user name and password. The app trades them for
    an API Token (kept encrypted with an Android Keystore key, never the password) and searches all
    your Devices. Results on this device open in the app of your choice; others show their full
