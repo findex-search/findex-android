@@ -4,6 +4,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -54,6 +55,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 failed += "${t.label}: ${e.detail}"
             } catch (e: HelperException) {
                 failed += "${t.label}: ${e.message}"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything else (binder, timeout) must still end up in the status line.
+                Log.e(TAG, "sync of ${t.root} failed", e)
+                failed += "${t.label}: $e"
             }
         }
         return if (failed.isEmpty()) {
@@ -82,6 +89,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         private const val KEY_ACTIVE = "active"
+        private const val TAG = "findex"
         const val KEY_LABEL = "label"
         const val KEY_STEP = "step"
         const val KEY_STEPS = "steps"

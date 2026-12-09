@@ -2,6 +2,8 @@ package dev.findex.agent
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import android.os.RemoteException
+import android.util.Log
 import uniffi.findex_android.AgentException
 import uniffi.findex_android.syncOnce
 import uniffi.findex_android.syncPiped
@@ -25,7 +27,12 @@ object Runner {
             piped(state, t, active, run.output) { run.error() }
         } else {
             val service = Access.scanService(context)
-            piped(state, t, active, service.scan(argv.toTypedArray())) { service.lastError() }
+            val out = try {
+                service.scan(argv.toTypedArray())
+            } catch (e: RemoteException) {
+                throw HelperException("the Shizuku scan service failed: $e")
+            }
+            piped(state, t, active, out) { service.lastError() }
         }
     }
 
@@ -35,12 +42,16 @@ object Runner {
                 syncPiped(state, t.root, active, "/proc/self/fd/${it.fd}")
             } catch (e: AgentException.Failed) {
                 // "stopped early" from the Agent is explained by the helper's own error.
-                Thread.sleep(HELPER_EXIT_MS)
-                val why = error()
-                if (why.isNotEmpty()) throw HelperException(why)
+                Log.w(TAG, "sync of ${t.root} failed: ${e.detail}")
+                val why = try {
+                    error()
+                } catch (r: RemoteException) {
+                    "the Shizuku scan service died: $r"
+                }
+                if (why.isNotEmpty()) throw HelperException("${e.detail} (helper: $why)")
                 throw e
             }
         }
 
-    private const val HELPER_EXIT_MS = 500L
+    private const val TAG = "findex"
 }

@@ -27,18 +27,26 @@ class HelperRun(argv: List<String>) {
                 process.destroy() // the reader went away
             }
         }
-        thread(name = "scan-err") { stderr = process.errorStream.bufferedReader().readText().take(MAX_ERR) }
+        thread(name = "scan-err") {
+            // Destroying the helper closes the stream under us; that must not kill this process.
+            stderr = try {
+                process.errorStream.bufferedReader().readText().take(MAX_ERR)
+            } catch (e: IOException) {
+                "stderr unreadable: ${e.message}"
+            }
+        }
     }
 
-    /** "" while the helper runs or after it succeeded, else its exit code and stderr. */
+    /** "" after the helper succeeded, else its exit code and stderr. Waits briefly for it to exit. */
     fun error(): String {
-        if (process.isAlive) return ""
+        if (!process.waitFor(EXIT_WAIT_S, java.util.concurrent.TimeUnit.SECONDS)) return ""
         val code = process.exitValue()
         return if (code == 0) "" else "scan helper exited with $code: ${stderr.trim()}"
     }
 
     companion object {
         private const val MAX_ERR = 4_000
+        private const val EXIT_WAIT_S = 3L
 
         /** Quotes [s] for `sh -c`. */
         fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
