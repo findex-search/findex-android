@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,14 +59,35 @@ fun SourcesScreen() {
         }
         if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
         val admin = state?.first == true
+        Text(
+            "\"In search\" hides a Volume from everyone's search; its Entries stay. What gets indexed is " +
+                "chosen on each Device (here: the Sync tab).",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        val scope = rememberCoroutineScope()
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(state?.second.orEmpty()) { d -> DeviceCard(d, admin) }
+            items(state?.second.orEmpty()) { d ->
+                DeviceCard(d, admin) { v, inSearch ->
+                    scope.launch {
+                        val base = SearchApi.baseUrl(ctx)
+                        val token = TokenStore.load(ctx)
+                        if (base == null || token == null) return@launch
+                        error = try {
+                            withContext(Dispatchers.IO) { SearchApi.setVolumeHidden(base, token, d.id, v.id, !inSearch) }
+                            ""
+                        } catch (e: IOException) {
+                            e.message ?: "failed"
+                        }
+                        reload++
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DeviceCard(d: SourceDevice, admin: Boolean) {
+private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolume, Boolean) -> Unit) {
     val ctx = LocalContext.current
     val size = { b: Long -> Formatter.formatShortFileSize(ctx, b) }
     val seen = d.lastSeenNs?.let { DateUtils.getRelativeTimeSpanString(it / 1_000_000) } ?: "never"
@@ -79,11 +104,15 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
             )
             for (v in d.volumes) {
-                Text(
-                    "💽 ${v.mountPoint}${v.filesystem?.let { " ($it)" } ?: ""}: ${v.items} items, ${v.folders} folders, ${size(v.size)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "💽 ${v.mountPoint}${v.filesystem?.let { " ($it)" } ?: ""}: ${v.items} items, ${v.folders} folders, ${size(v.size)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("In search", style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = !v.hidden, onCheckedChange = { setInSearch(v, it) })
+                }
             }
         }
     }

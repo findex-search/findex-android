@@ -24,10 +24,20 @@ data class Hit(
 data class Page(val total: Long, val hits: List<Hit>)
 
 /** One Volume of a [SourceDevice]. */
-data class SourceVolume(val mountPoint: String, val filesystem: String?, val items: Long, val folders: Long, val size: Long)
+data class SourceVolume(
+    val id: Long,
+    val mountPoint: String,
+    val filesystem: String?,
+    val items: Long,
+    val folders: Long,
+    val size: Long,
+    /** Hidden from search (still indexed by its Agent). */
+    val hidden: Boolean,
+)
 
 /** A Device with its owner and Volumes (`GET /api/v1/sources`). */
 data class SourceDevice(
+    val id: Long,
     val name: String,
     val owner: String,
     val online: Boolean,
@@ -128,6 +138,7 @@ object SearchApi {
                 val d = arr.getJSONObject(i)
                 val vols = d.getJSONArray("volumes")
                 SourceDevice(
+                    id = d.optLong("id"),
                     name = d.optString("name"),
                     owner = d.optString("owner"),
                     online = d.optString("availability") == "online",
@@ -136,6 +147,8 @@ object SearchApi {
                     volumes = (0 until vols.length()).map { j ->
                         val v = vols.getJSONObject(j)
                         SourceVolume(
+                            id = v.optLong("volume_id"),
+                            hidden = v.optBoolean("hidden"),
                             mountPoint = v.optString("mount_point"),
                             filesystem = if (v.isNull("filesystem")) null else v.optString("filesystem"),
                             items = v.optLong("items"),
@@ -146,6 +159,27 @@ object SearchApi {
                 )
             }
             return json.optBoolean("admin") to devices
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Hides a Volume from search or shows it again (owner or admin). */
+    fun setVolumeHidden(base: String, token: String, device: Long, volume: Long, hidden: Boolean) {
+        val c = open("$base/api/v1/sources/hidden")
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("Content-Type", "application/json")
+            val body = JSONObject().put("device_id", device).put("volume_id", volume).put("hidden", hidden)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            when (c.responseCode) {
+                204 -> {}
+                401 -> throw Unauthorized()
+                403 -> throw IOException("Only the Device's owner or an admin can change this")
+                else -> throw IOException("Failed: HTTP ${c.responseCode}")
+            }
         } finally {
             c.disconnect()
         }
