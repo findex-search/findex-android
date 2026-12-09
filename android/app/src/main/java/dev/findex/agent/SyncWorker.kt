@@ -194,6 +194,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val KEY_ACTIVE = "active"
         private const val TAG = "findex"
         private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /** A sync run is going on in this process. */
+        fun isRunning() = running.get()
         const val KEY_LABEL = "label"
         const val KEY_STEP = "step"
         const val KEY_STEPS = "steps"

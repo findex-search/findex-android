@@ -183,3 +183,17 @@ pub fn stay_online(state_dir: String, root: String) -> Result<(), AgentError> {
 pub fn go_offline() {
     OFFLINE.notify_waiters();
 }
+
+/// Tells the Server this phone is reachable (a short connection, no sync), so it shows as
+/// standby between syncs.
+///
+/// # Errors
+/// Refusals, network errors.
+#[uniffi::export]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "UniFFI passes Kotlin strings as owned values"
+)]
+pub fn check_in(state_dir: String) -> Result<(), AgentError> {
+    block_on(findex_agent::check_in(Path::new(&state_dir)))
+}

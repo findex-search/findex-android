@@ -96,6 +96,18 @@ fun SettingsScreen() {
             Text("Now: ${it.level} %${if (it.charging) ", charging" else ""}", style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
+        Text("Connection", style = MaterialTheme.typography.titleMedium)
+        var checkIn by remember { mutableStateOf(CheckInWorker.enabled(ctx)) }
+        SwitchRow("Check in every 15 minutes", checkIn) {
+            checkIn = it
+            CheckInWorker.setEnabled(ctx, it)
+        }
+        Text(
+            "A tiny connection, no scan, so your other devices see this one as Standby (reachable) " +
+                "instead of Offline. Off: online only while the app is open or syncing.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        HorizontalDivider()
         Text("Automation", style = MaterialTheme.typography.titleMedium)
         var automation by remember { mutableStateOf(Automation.enabled(ctx)) }
         SwitchRow("Allow automation apps", automation) {

@@ -21,6 +21,9 @@ object Presence {
     @Volatile
     private var running: Thread? = null
 
+    /** The on-screen connection is open. */
+    fun connected() = running?.isAlive == true
+
     /** The app came on screen. */
     fun shown(context: Context) {
         visible = true

@@ -177,6 +177,7 @@ fun stateText(d: SourceDevice): String = when (d.state) {
     "sending" -> d.rateBps?.let { "Sending files (${bitrate(it)})" } ?: "Sending files"
     "syncing" -> "Syncing"
     "online" -> "Online"
+    "standby" -> "Standby"
     else -> "Offline"
 }
 
