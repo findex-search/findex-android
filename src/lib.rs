@@ -102,6 +102,8 @@ pub fn sync_once(
         source,
         mode(active),
         false,
+        // One-shot syncs from the app; serving Files and thumbnails isn't offered on Android yet.
+        &findex_agent::Serve::default(),
     )))
 }
 
@@ -131,5 +133,7 @@ pub fn sync_piped(
         findex_agent::Source::piped(Box::new(input)),
         mode(active),
         false,
+        // One-shot syncs from the app; serving Files and thumbnails isn't offered on Android yet.
+        &findex_agent::Serve::default(),
     )))
 }

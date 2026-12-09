@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -112,6 +113,26 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolu
                     )
                     Text("In search", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = !v.hidden, onCheckedChange = { setInSearch(v, it) })
+                }
+                v.disk?.let { disk ->
+                    val total = disk.totalBytes
+                    val free = disk.freeBytes
+                    if (total != null && free != null && total > 0) {
+                        val used = (total - free).toFloat() / total
+                        LinearProgressIndicator(
+                            progress = { used },
+                            modifier = Modifier.fillMaxWidth().padding(start = 36.dp, top = 2.dp),
+                            color = if (used >= 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "${size(free)} free of ${size(total)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(start = 36.dp),
+                        )
+                    }
+                    disk.facts().takeIf { it.isNotEmpty() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 36.dp))
+                    }
                 }
             }
         }

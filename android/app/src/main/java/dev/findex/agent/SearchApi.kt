@@ -35,7 +35,61 @@ data class SourceVolume(
     val size: Long,
     /** Hidden from search (still indexed by its Agent). */
     val hidden: Boolean,
+    /** Capacity and hardware as the Agent reported them. */
+    val disk: Disk?,
 )
+
+/** A Volume's disk; text fields are null when the Agent couldn't see them. */
+data class Disk(
+    val label: String?,
+    val totalBytes: Long?,
+    val freeBytes: Long?,
+    val model: String?,
+    val serial: String?,
+    val bus: String?,
+    val usbSpeedMbps: Int?,
+    val port: String?,
+    val removable: Boolean,
+    val rotational: Boolean?,
+    val health: String?,
+    val temperatureC: Int?,
+) {
+    /** "“Data” · WD Red · SATA (ata3) · HDD · 34 °C". */
+    fun facts(): String = listOfNotNull(
+        label?.let { "“$it”" },
+        model,
+        bus?.let { b ->
+            val name = if (b == "usb" && usbSpeedMbps != null) "USB ${usbSpeedMbps / 1000.0} Gbit/s".replace(".0 ", " ") else b.uppercase()
+            port?.let { "$name ($it)" } ?: name
+        },
+        rotational?.let { if (it) "HDD" else "SSD" },
+        "removable".takeIf { removable },
+        temperatureC?.let { "$it °C" },
+        health?.let { "SMART $it" },
+        serial?.let { "S/N $it" },
+    ).joinToString(" · ")
+
+    companion object {
+        fun parse(o: org.json.JSONObject): Disk {
+            fun s(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
+            fun l(k: String) = if (o.isNull(k)) null else o.optLong(k)
+            return Disk(
+                label = s("label"),
+                totalBytes = l("total_bytes"),
+                freeBytes = l("free_bytes"),
+                model = s("model"),
+                serial = s("serial"),
+                bus = s("bus"),
+                usbSpeedMbps = l("usb_speed_mbps")?.toInt(),
+                port = s("port"),
+                removable = o.optBoolean("removable"),
+                rotational = if (o.isNull("rotational")) null else o.optBoolean("rotational"),
+                health = s("health"),
+                temperatureC = l("temperature_c")?.toInt(),
+            )
+        }
+    }
+}
 
 /** A Device with its owner and Volumes (`GET /api/v1/sources`). */
 data class SourceDevice(
@@ -151,6 +205,7 @@ object SearchApi {
                         SourceVolume(
                             id = v.optLong("volume_id"),
                             hidden = v.optBoolean("hidden"),
+                            disk = v.optJSONObject("disk")?.let { Disk.parse(it) },
                             mountPoint = v.optString("mount_point"),
                             indexRoots = v.optJSONArray("index_roots")?.let { a ->
                                 (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }
