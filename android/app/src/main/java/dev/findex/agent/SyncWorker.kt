@@ -43,7 +43,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // A missing level skips its targets instead of syncing them with less: a Reconcile with
         // fewer rights would delete what the higher level found.
         if (Access.state(ctx, level) != Access.State.READY) {
-            Status.save(ctx, "${level.label} access isn't available; nothing synced", ok = false)
+            failure("${level.label} access isn't available; nothing synced", active)
             return again(active)
         }
         var total = 0L
@@ -73,7 +73,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     }
                 }
             } catch (e: AgentException.Refused) {
-                Status.save(ctx, "Refused by the server: ${e.detail}. Enroll again.", ok = false)
+                failure("Refused by the server: ${e.detail}. Enroll again.", active)
                 return Result.failure()
             } catch (e: AgentException.Failed) {
                 stopped?.let { return paused(it) }
@@ -93,12 +93,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return if (failed.isEmpty()) {
             Log.i(TAG, "sync run done: $total entries")
             Status.save(ctx, "Synced $total entries (${level.label})", ok = true)
+            if (!active) Notices.clearError(ctx)
             Result.success()
         } else {
             Log.w(TAG, "sync run failed: $total entries; $failed")
-            Status.save(ctx, "Synced $total entries; failed:\n${failed.joinToString("\n")}", ok = false)
+            failure("Synced $total entries; failed:\n${failed.joinToString("\n")}", active)
             again(active)
         }
+    }
+
+    /** Records a failed run; a background run also notifies, as nobody is looking at the app. */
+    private fun failure(text: String, active: Boolean) {
+        Status.save(applicationContext, text, ok = false)
+        if (!active) Notices.error(applicationContext, text)
     }
 
     /** The battery rules put this background run off; with "only while charging", plugging in starts the next. */
