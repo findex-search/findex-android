@@ -50,7 +50,7 @@ fun SettingsScreen() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = hours == h, onClick = null)
-                Text(if (h == 1) "hour" else "$h hours")
+                Text(if (h == 1) "1 hour" else "$h hours")
             }
         }
         HorizontalDivider()
@@ -158,11 +158,7 @@ fun SettingsScreen() {
             Text("Not logged in: use the Search tab.", style = MaterialTheme.typography.bodySmall)
         }
         HorizontalDivider()
-        Text("Server settings", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Modules (Everything app endpoint, MCP) are managed by admins in the web UI: Settings → Modules.",
-            style = MaterialTheme.typography.bodySmall,
-        )
+        ServerSettingsSection()
     }
 }
 

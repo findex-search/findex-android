@@ -19,7 +19,11 @@ data class Hit(
     val online: Boolean,
     /** `[device, volume, local]`, for content and thumbnail requests. */
     val id: List<Long> = emptyList(),
+    /** The parent path in volume GUID form (`\\?\Volume{GUID}\folder`), when the Volume has one. */
+    val volumeParentPath: String? = null,
 ) {
+    /** The full path in volume GUID form (`\\?\Volume{GUID}\folder\file`), when the Volume has one. */
+    val volumeGuidPath: String? get() = volumeParentPath?.let { if (it.endsWith("\\")) it + name else "$it\\$name" }
     val isImage: Boolean get() = !folder && name.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS
 
     val path: String get() = if (parentPath.endsWith("/") || parentPath.endsWith("\\")) parentPath + name else "$parentPath/$name"
@@ -27,7 +31,13 @@ data class Hit(
 
 private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "tif", "tiff", "ico", "heic", "heif")
 
-data class Page(val total: Long, val hits: List<Hit>)
+data class Page(
+    val total: Long,
+    val hits: List<Hit>,
+    /** Summed size of the matching Files, and the Entries searched (as the Web UI's status bar). */
+    val matchedSize: Long = 0,
+    val indexedItems: Long = 0,
+)
 
 /** A thumbnail request's outcome. */
 sealed interface Thumb {
@@ -200,9 +210,9 @@ object SearchApi {
         }
     }
 
-    fun search(base: String, token: String, query: String, offset: Int, count: Int): Page {
+    fun search(base: String, token: String, query: String, offset: Int, count: Int, sort: SortState = SortState()): Page {
         val q = URLEncoder.encode(query, "UTF-8")
-        val c = open("$base/api/v1/search?q=$q&offset=$offset&count=$count")
+        val c = open("$base/api/v1/search?q=$q&offset=$offset&count=$count&sort=${sort.key.param}&desc=${sort.descending}")
         try {
             c.setRequestProperty("Authorization", "Bearer $token")
             when (c.responseCode) {
@@ -228,9 +238,15 @@ object SearchApi {
                     modifiedNs = if (o.isNull("date_modified_ns")) null else o.optLong("date_modified_ns"),
                     online = o.optString("availability") == "online",
                     id = o.optJSONArray("id")?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty(),
+                    volumeParentPath = o.optString("volume_parent_path").takeIf { !o.isNull("volume_parent_path") && it.isNotEmpty() },
                 )
             }
-            return Page(json.optLong("total"), hits)
+            return Page(
+                json.optLong("total"),
+                hits,
+                matchedSize = json.optJSONObject("matched")?.optLong("size") ?: 0,
+                indexedItems = json.optJSONObject("indexed")?.optLong("items") ?: 0,
+            )
         } finally {
             c.disconnect()
         }

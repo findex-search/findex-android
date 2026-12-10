@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -118,6 +120,35 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
     var loadingMore by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Hit?>(null) }
     var grid by remember { mutableStateOf(false) }
+    var filter by remember { mutableStateOf("") }
+    var location by remember { mutableStateOf("") }
+    var bookmarks by remember { mutableStateOf(emptyList<Bookmark>()) }
+    var ownFilters by remember { mutableStateOf(emptyList<UserFilter>()) }
+    var managing by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf(SortState()) }
+    var failed by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    var helping by remember { mutableStateOf(false) }
+    var loadingAll by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        try {
+            withContext(Dispatchers.IO) {
+                bookmarks = PrefsApi.bookmarks(base, token)
+                ownFilters = PrefsApi.filters(base, token)
+            }
+        } catch (e: IOException) {
+            status = e.message ?: "Couldn't load bookmarks"
+        }
+    }
+    fun persist(block: () -> Unit) = scope.launch {
+        try {
+            withContext(Dispatchers.IO) { block() }
+        } catch (e: IOException) {
+            status = e.message ?: "Saving failed"
+        }
+    }
+    val full = listOf(filter, location, query.trim()).filter { it.isNotEmpty() }.joinToString(" ")
     val appCtx = LocalContext.current.applicationContext
     // Files fetched from other Devices are only needed while open: drop those older than a day.
     LaunchedEffect(Unit) {
@@ -127,21 +158,24 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
         }
     }
 
-    suspend fun fetch(offset: Int): Page? = try {
-        withContext(Dispatchers.IO) { SearchApi.search(base, token, query, offset, PAGE) }
+    suspend fun fetch(offset: Int, count: Int = PAGE): Page? = try {
+        withContext(Dispatchers.IO) { SearchApi.search(base, token, full, offset, count, sort) }.also { failed = false }
     } catch (e: Unauthorized) {
         onLoggedOut(); null
     } catch (e: IOException) {
-        status = e.message ?: "Search failed"; null
+        status = e.message ?: "Search failed"; failed = true; null
     }
 
-    LaunchedEffect(query) {
-        if (query.isBlank()) { hits = emptyList(); total = 0; status = ""; return@LaunchedEffect }
+    // An empty search lists everything, as in the Everything app and the Web UI.
+    LaunchedEffect(full, sort) {
         delay(DEBOUNCE_MS)
         val started = System.nanoTime()
         fetch(0)?.let {
             hits = it.hits; total = it.total
-            status = "${it.total} results · ${(System.nanoTime() - started) / 1_000_000} ms"
+            val ms = (System.nanoTime() - started) / 1_000_000
+            val size = if (it.matchedSize > 0) " · ${Formatter.formatShortFileSize(appCtx, it.matchedSize)}" else ""
+            val of = if (it.indexedItems > 0 && full.isNotBlank()) " of %,d".format(it.indexedItems) else ""
+            status = "%,d%s results%s · %d ms".format(it.total, of, size, ms)
         }
     }
 
@@ -150,8 +184,34 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
             query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
             placeholder = { Text("Search files and folders on all your devices") },
         )
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        FilterBar(filter, ownFilters, pick = { filter = it }, manage = { managing = true })
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { picking = true }) { Text(if (location.isEmpty()) "📍 All locations" else "📍 $location", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (location.isNotEmpty()) TextButton(onClick = { location = "" }) { Text("✕") }
+            Spacer(Modifier.weight(1f))
+            SortButton(sort) { sort = it }
+            TextButton(onClick = { helping = true }) { Text("?") }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (hits.size < total) {
+                TextButton(enabled = !loadingAll, onClick = {
+                    loadingAll = true
+                    scope.launch {
+                        // The rest, a large page at a time; a new search replaces the list anyway.
+                        val wanted = full
+                        while (hits.size < total && wanted == full) {
+                            val page = fetch(hits.size, 1000) ?: break
+                            if (page.hits.isEmpty()) break
+                            hits = hits + page.hits
+                        }
+                        loadingAll = false
+                    }
+                }) { Text(if (loadingAll) "Loading %,d…".format(hits.size) else "Load all") }
+            }
             TextButton(onClick = { grid = !grid }) { Text(if (grid) "List" else "Thumbnails") }
             TextButton(onClick = onLoggedOut) { Text("Log out") }
         }
@@ -183,6 +243,24 @@ private fun Results(base: String, token: String, onLoggedOut: () -> Unit) {
         }
     }
     selected?.let { h -> HitDialog(base, token, h) { selected = null } }
+    if (picking) LocationsDialog(base, token, location, pick = { location = it; picking = false }, close = { picking = false })
+    if (helping) SyntaxHelpDialog { helping = false }
+    if (managing) {
+        PrefsDialog(
+            bookmarks, ownFilters,
+            current = Bookmark("", query.trim(), filter, location),
+            open = { b ->
+                query = b.query; filter = b.filter; location = b.location; managing = false
+            },
+            setBookmarks = { list -> bookmarks = list; persist { PrefsApi.saveBookmarks(base, token, list) } },
+            setFilters = { list ->
+                ownFilters = list
+                if (BUILT_IN_FILTERS.none { it.second == filter } && list.none { it.search == filter }) filter = ""
+                persist { PrefsApi.saveFilters(base, token, list) }
+            },
+            close = { managing = false },
+        )
+    }
 }
 
 @Composable
@@ -259,12 +337,23 @@ private fun HitDialog(base: String, token: String, h: Hit, onDismiss: () -> Unit
             }
         },
         confirmButton = {
+            val copy = { label: String, text: String ->
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, text))
+                Toast.makeText(ctx, "Copied $text", Toast.LENGTH_SHORT).show()
+                onDismiss()
+            }
+            var more by remember { mutableStateOf(false) }
             Row {
-                TextButton(onClick = {
-                    ctx.getSystemService(ClipboardManager::class.java)
-                        .setPrimaryClip(ClipData.newPlainText("path", h.path))
-                    onDismiss()
-                }) { Text("Copy path") }
+                TextButton(onClick = { more = true }) { Text("Copy…") }
+                DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text("Full path") }, onClick = { copy("path", h.path) })
+                    DropdownMenuItem(text = { Text("Folder path") }, onClick = { copy("folder", h.parentPath) })
+                    DropdownMenuItem(text = { Text("Name") }, onClick = { copy("name", h.name) })
+                    h.volumeGuidPath?.let { g -> DropdownMenuItem(text = { Text("Volume GUID path") }, onClick = { copy("path", g) }) }
+                }
+                if (remote && h.online) {
+                    TextButton(onClick = { downloadToDownloads(ctx, base, token, h); onDismiss() }) { Text("Download") }
+                }
                 if (local != null) {
                     TextButton(onClick = { openLocal(ctx, local); onDismiss() }) { Text("Open") }
                 } else if (remote) {
