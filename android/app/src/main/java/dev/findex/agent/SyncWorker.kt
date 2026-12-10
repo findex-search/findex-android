@@ -55,7 +55,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private suspend fun runSync(ctx: Context): Result {
         val active = inputData.getBoolean(KEY_ACTIVE, false)
         Log.i(TAG, "sync run starts (${if (active) "Sync now" else "background"})")
-        if (active) setForeground(foregroundInfo())
+        // Started from the background (automation apps, a broadcast), Android 12+ refuses a foreground
+        // service; the run then goes on as plain (expedited) work instead of failing.
+        if (active) {
+            try {
+                setForeground(foregroundInfo())
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "sync runs without its notification: ${e.message}")
+            }
+        }
         val level = Choices.level(ctx)
         // A missing level skips its targets instead of syncing them with less: a Reconcile with
         // fewer rights would delete what the higher level found.
