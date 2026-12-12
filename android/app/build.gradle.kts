@@ -13,8 +13,8 @@ android {
         applicationId = "dev.findex.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.10.0"
+        versionCode = 30
+        versionName = "0.11.0"
     }
     buildTypes {
         release {
@@ -53,4 +53,6 @@ dependencies {
     // Wake-up pushes from a self-hosted UnifiedPush distributor (ntfy), no Google services.
     implementation("org.unifiedpush.android:connector:3.3.6")
     testImplementation("junit:junit:4.13.2")
+    // The real org.json for unit tests (android.jar only has stubs).
+    testImplementation("org.json:json:20240303")
 }

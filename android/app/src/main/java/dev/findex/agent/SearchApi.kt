@@ -62,6 +62,8 @@ data class SourceVolume(
     val hidden: Boolean,
     /** Capacity and hardware as the Agent reported them. */
     val disk: Disk?,
+    /** Volume Properties by key, as the Agent reported them (docs/volume-properties.md). */
+    val properties: Map<String, PropValue> = emptyMap(),
 )
 
 /** A Volume's disk; text fields are null when the Agent couldn't see them. */
@@ -359,6 +361,7 @@ object SearchApi {
                             items = v.optLong("items"),
                             folders = v.optLong("folders"),
                             size = v.optLong("size"),
+                            properties = VolumeProps.parse(v.optJSONObject("properties")),
                         )
                     },
                 )

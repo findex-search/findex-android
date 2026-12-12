@@ -163,8 +163,27 @@ object Demo {
 
     private fun volume(id: Long, mount: String, fs: String, items: Long, size: Long, d: Disk?, roots: List<String> = emptyList()) = SourceVolume(
         id = id, mountPoint = mount, indexRoots = roots, filesystem = fs, items = items, folders = items / 9,
-        size = size, hidden = false, disk = d,
+        size = size, hidden = false, disk = d, properties = d?.let { demoProps(mount, it) }.orEmpty(),
     )
+
+    /** Made-up Volume Properties for the Properties screen. */
+    private fun demoProps(mount: String, d: Disk): Map<String, PropValue> = buildMap {
+        d.label?.let { put("partition.label", PropValue.TextV(it)) }
+        d.totalBytes?.let { put("partition.total_bytes", PropValue.IntV(it)) }
+        d.freeBytes?.let { put("partition.free_bytes", PropValue.IntV(it)) }
+        put("partition.style", PropValue.TextV("gpt"))
+        put("fs.read_only", PropValue.FlagV(false))
+        put("fs.uuid", PropValue.TextV("4f1c2a9e-${mount.length}0b7-4e21-9a6d-1c3f5e7a9b20"))
+        d.model?.let { put("disk.model", PropValue.TextV(it)) }
+        d.bus?.let { put("disk.bus", PropValue.TextV(it)) }
+        d.rotational?.let { put("disk.rotational", PropValue.FlagV(it)) }
+        put("smart.passed", PropValue.FlagV(true))
+        d.temperatureC?.let { put("disk.temperature_c", PropValue.IntV(it.toLong())) }
+        d.powerOnHours?.let { put("smart.power_on_hours", PropValue.IntV(it)) }
+        d.powerCycles?.let { put("smart.power_cycle_count", PropValue.IntV(it)) }
+        if (d.rotational == true) put("smart.005_reallocated_sector_ct.raw", PropValue.IntV(0))
+        d.wearPercent?.let { put("nvme.percentage_used_pct", PropValue.IntV(it.toLong())) }
+    }
 
     fun sources(): Pair<Boolean, List<SourceDevice>> {
         val ns = now * NS

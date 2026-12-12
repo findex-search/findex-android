@@ -119,6 +119,16 @@ private fun DeviceCard(d: SourceDevice, admin: Boolean, setInSearch: (SourceVolu
                     Text("In search", style = MaterialTheme.typography.bodySmall)
                     Switch(checked = !v.hidden, onCheckedChange = { setInSearch(v, it) })
                 }
+                // Every Volume Property, grouped into tabs, with copy actions.
+                if (v.properties.isNotEmpty()) {
+                    var props by remember { mutableStateOf(false) }
+                    TextButton(onClick = { props = true }, modifier = Modifier.padding(start = 28.dp)) {
+                        Text("Properties (${v.properties.size})")
+                    }
+                    if (props) {
+                        PropertiesScreen("${d.name}: ${v.indexRoots.joinToString(", ").ifEmpty { v.mountPoint }}", v.properties) { props = false }
+                    }
+                }
                 v.disk?.let { disk ->
                     val total = disk.totalBytes
                     val free = disk.freeBytes
