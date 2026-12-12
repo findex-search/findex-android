@@ -44,7 +44,7 @@ object Automation {
     fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", false)
 
     fun setEnabled(c: Context, on: Boolean) =
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("enabled", on) }
+        if (Demo.on) Unit else c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("enabled", on) }
 
     /** Marks the app's own intents (its notification), which other apps can't forge. */
     const val EXTRA_TOKEN = "dev.findex.agent.extra.TOKEN"

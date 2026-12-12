@@ -58,7 +58,9 @@ Example: `adb shell am broadcast -a dev.findex.agent.action.SYNC_NOW -n dev.find
 Only file names, sizes and dates leave the phone. The Device Credential is excluded from
 backups and device transfers.
 
-## Build
+## Development
+
+### Build
 
 Needs the Android SDK with NDK 27, JDK 17+, Rust with the `aarch64-linux-android` and
 `x86_64-linux-android` targets, and `cargo-ndk`:
@@ -66,6 +68,23 @@ Needs the Android SDK with NDK 27, JDK 17+, Rust with the `aarch64-linux-android
 ```sh
 ANDROID_HOME=... JAVA_HOME=... scripts/build-android.sh release
 ```
+
+The script builds the Rust library and helper for `arm64-v8a` and `x86_64`, generates the UniFFI
+bindings, then runs Gradle's assemble, lint (warnings are errors) and unit tests. The APK lands in
+`android/app/build/outputs/apk/release/`.
+
+### Demo mode
+
+For screenshots and demos, start the app with the `demo` extra:
+
+```sh
+adb shell am start -n dev.findex.agent/.MainActivity --ez demo true
+```
+
+It shows made-up Devices (`laptop`, `nas`, `phone`, owner `alex`), Results and Sources, and the
+server as `findex.example`. Nothing goes to the network, sync is off, and the enrollment, token
+and settings are left untouched. It is never saved: force-stop the app (or launch it without the
+extra) to get back to normal.
 
 ## Docs
 

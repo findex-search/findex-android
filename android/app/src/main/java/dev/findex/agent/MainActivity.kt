@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Demo mode stays offline: no presence connection, check-in or push registration.
+        if (Demo.on) return
         Presence.shown(this)
         CheckInWorker.schedule(this)
         Wake.register(this)
@@ -69,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        Demo.takeIntent(intent)
         takeQuery(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -90,7 +93,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Tabs(tick: Int) {
         // Search first once this device is enrolled; until then only Sync makes sense.
-        var tab by remember { mutableIntStateOf(if (Agent.enrolled(this)) 0 else 2) }
+        var tab by remember { mutableIntStateOf(if (Demo.on || Agent.enrolled(this)) 0 else 2) }
         // An automation search switches to Search and restarts it with the handed-over query.
         androidx.compose.runtime.LaunchedEffect(searchRequest) { if (searchRequest > 0) tab = 0 }
         Column(Modifier.safeDrawingPadding()) {

@@ -178,6 +178,7 @@ object SearchApi {
 
     /** `wss://host:port/api/v1/sync` → `https://host:port`. */
     fun baseUrl(context: Context): String? {
+        if (Demo.on) return Demo.BASE
         val raw = File(Agent.stateDir(context), "server.url").takeIf { it.exists() }?.readText()?.trim() ?: return null
         val u = URI(raw)
         val scheme = if (u.scheme == "ws") "http" else "https"
@@ -186,7 +187,7 @@ object SearchApi {
     }
 
     private fun open(url: String): HttpURLConnection =
-        (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+        if (Demo.on) Demo.offline() else (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
         }
@@ -211,6 +212,7 @@ object SearchApi {
     }
 
     fun search(base: String, token: String, query: String, offset: Int, count: Int, sort: SortState = SortState()): Page {
+        if (Demo.on) return Demo.search(query, offset, count, sort)
         val q = URLEncoder.encode(query, "UTF-8")
         val c = open("$base/api/v1/search?q=$q&offset=$offset&count=$count&sort=${sort.key.param}&desc=${sort.descending}")
         try {
@@ -255,6 +257,7 @@ object SearchApi {
     /** A small preview of an image on any Device (the Server asks the Device, waking it if needed). */
     fun thumbnail(base: String, token: String, h: Hit, size: Int): Thumb {
         if (h.id.size != 3) return Thumb.None
+        if (Demo.on) return Demo.thumbnail(h, size)
         val (d, v, l) = h.id
         val c = open("$base/api/v1/entries/$d/$v/$l/thumbnail?size=$size")
         c.readTimeout = 40_000 // waking a sleeping phone takes up to ~25 s
@@ -318,6 +321,7 @@ object SearchApi {
 
     /** Devices and Volumes; all Users' Devices when [admin] comes back true. */
     fun sources(base: String, token: String): Pair<Boolean, List<SourceDevice>> {
+        if (Demo.on) return Demo.sources()
         val c = open("$base/api/v1/sources")
         try {
             c.setRequestProperty("Authorization", "Bearer $token")

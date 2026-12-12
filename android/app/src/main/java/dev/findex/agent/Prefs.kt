@@ -51,6 +51,7 @@ object PrefsApi {
     }
 
     private fun load(base: String, token: String, key: String): JSONArray {
+        if (Demo.on) return JSONArray()
         val c = open("$base/api/v1/prefs/$key", token)
         try {
             if (c.responseCode == 401) throw Unauthorized()
@@ -62,6 +63,7 @@ object PrefsApi {
     }
 
     private fun save(base: String, token: String, key: String, value: JSONArray) {
+        if (Demo.on) return
         val c = open("$base/api/v1/prefs/$key", token)
         try {
             c.requestMethod = "PUT"

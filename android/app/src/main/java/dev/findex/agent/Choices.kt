@@ -16,18 +16,18 @@ object Choices {
     fun level(context: Context): Level =
         prefs(context).getString("level", null)?.let { runCatching { Level.valueOf(it) }.getOrNull() } ?: Level.NORMAL
 
-    fun setLevel(context: Context, level: Level) = prefs(context).edit { putString("level", level.name) }
+    fun setLevel(context: Context, level: Level) = if (Demo.on) Unit else prefs(context).edit { putString("level", level.name) }
 
     fun rootOk(context: Context) = prefs(context).getBoolean("rootOk", false)
 
-    fun setRootOk(context: Context, ok: Boolean) = prefs(context).edit { putBoolean("rootOk", ok) }
+    fun setRootOk(context: Context, ok: Boolean) = if (Demo.on) Unit else prefs(context).edit { putBoolean("rootOk", ok) }
 
     fun enabled(context: Context, key: String, default: Boolean = true) = prefs(context).getBoolean("on:$key", default)
 
-    fun setEnabled(context: Context, key: String, on: Boolean) = prefs(context).edit { putBoolean("on:$key", on) }
+    fun setEnabled(context: Context, key: String, on: Boolean) = if (Demo.on) Unit else prefs(context).edit { putBoolean("on:$key", on) }
 
     /** Storage volumes (internal, SD cards, USB drives) as (path, label). */
-    fun volumes(context: Context): List<Pair<String, String>> =
+    fun volumes(context: Context): List<Pair<String, String>> = if (Demo.on) Demo.volumes else
         context.getSystemService(StorageManager::class.java).storageVolumes
             .filter { it.state == android.os.Environment.MEDIA_MOUNTED }
             .mapNotNull { v -> v.directory?.let { it.absolutePath to v.getDescription(context) } }
@@ -35,7 +35,7 @@ object Choices {
     /** Hours between background syncs. */
     fun intervalHours(context: Context): Int = prefs(context).getInt("intervalHours", 6)
 
-    fun setIntervalHours(context: Context, hours: Int) = prefs(context).edit { putInt("intervalHours", hours) }
+    fun setIntervalHours(context: Context, hours: Int) = if (Demo.on) Unit else prefs(context).edit { putInt("intervalHours", hours) }
 
     const val APP_FOLDERS = "appFolders"
     const val DATA = "/data"

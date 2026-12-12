@@ -8,7 +8,7 @@ import java.io.File
 object Agent {
     fun stateDir(context: Context): File = File(context.filesDir, "agent").apply { mkdirs() }
 
-    fun enrolled(context: Context): Boolean = File(stateDir(context), "server.url").exists()
+    fun enrolled(context: Context): Boolean = Demo.on || File(stateDir(context), "server.url").exists()
 
     fun canReadAll(): Boolean = Environment.isExternalStorageManager()
 }

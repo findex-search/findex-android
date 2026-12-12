@@ -71,7 +71,7 @@ object AdminApi {
     )
 
     private fun open(url: String, cookie: String?): HttpURLConnection =
-        (URI(url).toURL().openConnection() as HttpURLConnection).apply {
+        if (Demo.on) Demo.offline() else (URI(url).toURL().openConnection() as HttpURLConnection).apply {
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
             if (cookie != null) setRequestProperty("Cookie", cookie)

@@ -47,7 +47,7 @@ object BatteryPolicy {
         )
     }
 
-    fun save(c: Context, s: Settings) = prefs(c).edit {
+    fun save(c: Context, s: Settings) = if (Demo.on) Unit else prefs(c).edit {
         putBoolean("onlyCharging", s.onlyCharging)
         putInt("plugDelayMin", s.plugDelayMin)
         putInt("unplugGraceMin", s.unplugGraceMin)

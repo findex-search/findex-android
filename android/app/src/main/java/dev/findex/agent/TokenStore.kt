@@ -34,6 +34,7 @@ object TokenStore {
     }
 
     fun save(context: Context, token: String) {
+        if (Demo.on) return
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val sealed = cipher.iv + cipher.doFinal(token.toByteArray())
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
@@ -42,6 +43,7 @@ object TokenStore {
     }
 
     fun load(context: Context): String? {
+        if (Demo.on) return Demo.TOKEN
         val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("token", null) ?: return null
         return try {
             val sealed = Base64.decode(stored, Base64.NO_WRAP)
@@ -56,6 +58,7 @@ object TokenStore {
     }
 
     fun clear(context: Context) {
+        if (Demo.on) return
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove("token") }
     }
 }

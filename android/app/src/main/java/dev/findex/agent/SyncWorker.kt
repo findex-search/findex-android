@@ -35,6 +35,8 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        // Demo mode pretends to be enrolled: never sync on its behalf.
+        if (Demo.on) return Result.success()
         if (!Agent.enrolled(ctx) || !Agent.canReadAll()) return Result.failure()
         // One sync at a time: the Server keeps a single live Session per Device, so two runs
         // (a periodic one and "Sync now") would reset each other's connection.
@@ -229,6 +231,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
         /** Quiet Mode sync every [Choices.intervalHours]; the battery rules are checked in the run. */
         fun schedule(context: Context, replace: Boolean = false) {
+            if (Demo.on) return
             val req = PeriodicWorkRequestBuilder<SyncWorker>(Choices.intervalHours(context).toLong(), TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder()
@@ -271,6 +274,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         fun syncNow(context: Context) {
+            if (Demo.on) return
             val req = OneTimeWorkRequestBuilder<SyncWorker>()
                 .setInputData(workDataOf(KEY_ACTIVE to true))
                 .addTag(NOW_TAG)

@@ -43,6 +43,7 @@ class CheckInWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         fun enabled(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)
 
         fun setEnabled(c: Context, on: Boolean) {
+            if (Demo.on) return
             c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("enabled", on) }
             schedule(c)
         }
@@ -56,6 +57,7 @@ class CheckInWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         fun schedule(c: Context) {
+            if (Demo.on) return
             val wm = WorkManager.getInstance(c)
             if (!enabled(c) || !Agent.enrolled(c)) {
                 wm.cancelUniqueWork(NAME)

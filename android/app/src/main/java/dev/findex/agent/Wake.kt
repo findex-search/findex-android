@@ -40,6 +40,7 @@ object Wake {
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", true)
 
     fun setEnabled(c: Context, on: Boolean) {
+        if (Demo.on) return
         prefs(c).edit { putBoolean("enabled", on) }
         if (on) (c as? android.app.Activity)?.let { register(it) } else {
             UnifiedPush.unregister(c, INSTANCE)
@@ -54,7 +55,7 @@ object Wake {
     fun serveRoots(c: Context): List<String> =
         Choices.targets(c, Choices.level(c)).map { it.root }.filter { it != Choices.DATA }
 
-    fun setServeFiles(c: Context, on: Boolean) = prefs(c).edit { putBoolean("serveFiles", on) }
+    fun setServeFiles(c: Context, on: Boolean) = if (Demo.on) Unit else prefs(c).edit { putBoolean("serveFiles", on) }
 
     /** The endpoint to report at the next check-in ("" = forget it on the Server). */
     fun endpoint(c: Context): String? = prefs(c).getString("endpoint", null)
@@ -70,6 +71,7 @@ object Wake {
 
     /** Registers with the current or default distributor (asks the user when there are several). */
     fun register(activity: android.app.Activity) {
+        if (Demo.on) return
         if (!enabled(activity) || !Agent.enrolled(activity)) return
         UnifiedPush.tryUseCurrentOrDefaultDistributor(activity) { ok ->
             if (ok) UnifiedPush.register(activity, INSTANCE, "findex", null)

@@ -98,7 +98,7 @@ fun SyncScreen(tick: Int) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(running)
             }
-            Button(enabled = running == null, onClick = {
+            Button(enabled = running == null && !Demo.on, onClick = {
                 tapped = true
                 SyncWorker.syncNow(ctx)
                 SyncWorker.schedule(ctx)
