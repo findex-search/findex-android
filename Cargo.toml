@@ -24,7 +24,7 @@ name = "findex-scan"
 path = "src/bin/findex-scan.rs"
 
 [dependencies]
-findex-agent = { git = "https://github.com/findex-search/findex-agent", tag = "v0.9.4" }
+findex-agent = { git = "https://github.com/findex-search/findex-agent", tag = "v0.10.1" }
 anyhow = "1.0.105"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "rt", "sync"] }

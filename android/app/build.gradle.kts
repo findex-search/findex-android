@@ -13,8 +13,8 @@ android {
         applicationId = "dev.findex.agent"
         minSdk = 30
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.9.9"
+        versionCode = 29
+        versionName = "0.10.0"
     }
     buildTypes {
         release {
