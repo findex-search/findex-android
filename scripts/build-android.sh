@@ -24,4 +24,12 @@ cargo run --release -p findex-android --bin uniffi-bindgen -- generate \
   --language kotlin --no-format --out-dir "$out/kotlin"
 cd "$repo/android"
 ./gradlew --no-daemon "assemble${variant^}" "lint${variant^}" "test${variant^}UnitTest"
+# Gradle signs with the machine's debug key, which is lost with the machine: Android then refuses
+# every later update. FINDEX_KEYSTORE (with its password in FINDEX_KEYSTORE_PASSWORD_FILE) is the
+# permanent key, alias `findex`.
+if [[ $variant == release && -n ${FINDEX_KEYSTORE:-} ]]; then
+  "$repo/scripts/sign-release.sh" "app/build/outputs/apk/release/app-release.apk"
+elif [[ $variant == release ]]; then
+  echo "build-android: FINDEX_KEYSTORE not set: signed with a debug key, not for real devices" >&2
+fi
 ls -l "app/build/outputs/apk/$variant/"

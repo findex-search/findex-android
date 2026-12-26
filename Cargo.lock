@@ -462,8 +462,8 @@ checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
 
 [[package]]
 name = "findex-agent"
-version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-agent?tag=v0.13.1#1a1bef96a48fd3b11a37b26f90c1206b8eeb1a7b"
+version = "0.14.1"
+source = "git+https://github.com/findex-search/findex-agent?tag=v0.14.1#0907c257b4f31118973fcc9dd317133e2a91ae8a"
 dependencies = [
  "anyhow",
  "ed25519-dalek",
@@ -503,7 +503,7 @@ dependencies = [
 [[package]]
 name = "findex-catalog"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.18.1#610df52bad05772191cc13206c36519ee7acfe38"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.21.0#ca6a9932c0f5eb776dab23aa78df3a79d43e8f0b"
 dependencies = [
  "findex-proto",
  "prost",
@@ -514,7 +514,7 @@ dependencies = [
 [[package]]
 name = "findex-proto"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.18.1#610df52bad05772191cc13206c36519ee7acfe38"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.21.0#ca6a9932c0f5eb776dab23aa78df3a79d43e8f0b"
 dependencies = [
  "prost",
  "prost-build",
@@ -524,7 +524,7 @@ dependencies = [
 [[package]]
 name = "findex-sync"
 version = "0.0.0"
-source = "git+https://github.com/findex-search/findex-core?tag=v0.18.1#610df52bad05772191cc13206c36519ee7acfe38"
+source = "git+https://github.com/findex-search/findex-core?tag=v0.21.0#ca6a9932c0f5eb776dab23aa78df3a79d43e8f0b"
 dependencies = [
  "ed25519-dalek",
  "findex-catalog",
