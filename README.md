@@ -8,6 +8,40 @@ The findex Android app: indexes the phone's storage and syncs it to your findex 
 
 Part of **[findex](https://github.com/findex-search)**, a self-hosted, multi-device file search: Agents on Windows, Linux and Android report their files to one Server, which you search from a web UI, the CLI, AI assistants (MCP) or the Everything app (works with the Everything app by voidtools).
 
+> [!NOTE]
+> ## Install
+>
+> <img align="right" width="150" src="docs/fdroid-qr.png" alt="QR code: add the F-Droid repository">
+>
+> ### [F-Droid](https://fdroid.link/#https://fdroid.minopia.de/fdroid/repo?fingerprint=6F9F2C2D1C3961C60CDD524F8C23538EE2D1455379D4BD7A6E6CF527E416C949) (recommended)
+>
+> Scan the code or [open this link](https://fdroid.link/#https://fdroid.minopia.de/fdroid/repo?fingerprint=6F9F2C2D1C3961C60CDD524F8C23538EE2D1455379D4BD7A6E6CF527E416C949) on your device, tap **Add repository**, then install **findex**. F-Droid tells you about updates.
+>
+> ### [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/findex-search/findex-android)
+>
+> [Add findex](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/findex-search/findex-android) to get updates straight from GitHub.
+>
+> ### [APK](https://github.com/findex-search/findex-android/releases/latest)
+>
+> Download `findex-android-<version>-universal.apk`, or the smaller `arm64-v8a` file for most phones. Open it and allow installing from that source. You have to update it yourself.
+>
+> **Coming from 0.9.3 or older?** Uninstall it first, because the signing key has changed.
+>
+> <details>
+> <summary>Add the F-Droid repository by hand</summary>
+>
+> In F-Droid, open the repository list, tap **+** and enter `fdroid.minopia.de`. The fingerprint must match:
+>
+> ```
+> 6F9F2C2D1C3961C60CDD524F8C23538EE2D1455379D4BD7A6E6CF527E416C949
+> ```
+>
+> This is the developer's own repository, not the official F-Droid one. It also has other apps by the same developer.
+>
+> </details>
+
+Needs Android 11 or newer.
+
 ## Use
 
 1. On the Server: `findex-server enroll alex phone wss://findex.example/api/v1/sync`.
