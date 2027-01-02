@@ -54,13 +54,19 @@ class VolumePropsTest {
         assertEquals("1.5 KB (1,536 bytes)", VolumeProps.format("partition.free_bytes", PropValue.IntV(1536), us))
         assertEquals("41 °C", VolumeProps.format("disk.temperature_c", PropValue.IntV(41), us))
         assertEquals("7 %", VolumeProps.format("nvme.percentage_used_pct", PropValue.IntV(7), us))
-        assertEquals("41,000 h", VolumeProps.format("smart.power_on_hours", PropValue.IntV(41_000), us))
+        assertEquals("1 year 10 months 16 days (16,459 h)", VolumeProps.format("smart.power_on_hours", PropValue.IntV(16_459), us))
+        assertEquals("1 hour 30 minutes (90 min)", VolumeProps.format("nvme.controller_busy_minutes", PropValue.IntV(90), us))
+        assertEquals("0 minutes", VolumeProps.span(0))
+        val now = 60_000L * 1_000_000
+        assertEquals("just now", VolumeProps.ago((now - 30_000) * 1_000_000, now))
+        assertEquals("3 days 4 hours ago", VolumeProps.ago((now - (3 * 1440 + 4 * 60 + 9) * 60_000L) * 1_000_000, now))
+        assertEquals("in 2 hours", VolumeProps.ago((now + 120 * 60_000L) * 1_000_000, now))
         assertEquals("12", VolumeProps.format("smart.error_log_count", PropValue.IntV(12), us))
         assertEquals("5,000 Mbit/s", VolumeProps.format("disk.usb_speed_mbps", PropValue.FloatV(5000.0), us))
         assertEquals("8.5 W", VolumeProps.format("nvme.max_power_w", PropValue.FloatV(8.5), us))
         assertEquals("Yes", VolumeProps.format("smart.passed", PropValue.FlagV(true), us))
         assertEquals("ABCD-1234", VolumeProps.format("fs.serial", PropValue.IntV(0xABCD1234), us))
-        assertTrue(VolumeProps.format("fs.created_at", PropValue.TimeV(1_700_000_000_000_000_000), us).contains("23"))
+        assertTrue(VolumeProps.format("fs.created_at", PropValue.TimeV(1_700_000_000_000_000_000), us).contains(" ago (11/1"))
     }
 
     @Test

@@ -99,10 +99,10 @@ data class Disk(
         "removable".takeIf { removable },
     ).joinToString(" · ")
 
-    /** "Health: OK · Hours: 41,000 · Cycles: 6,364 · Wear: 7 % · Bad sectors: 0 · Temp: 36 °C". */
+    /** "Health: OK · On for: 4 years 8 months 3 days · Cycles: 6,364 · Wear: 7 % · Bad sectors: 0 · Temp: 36 °C". */
     fun smart(): String = listOfNotNull(
         health?.let { "Health: ${if (it == "ok") "OK" else it.uppercase()}" },
-        powerOnHours?.let { "Hours: %,d".format(it) },
+        powerOnHours?.let { "On for: ${VolumeProps.span(it * 60)}" },
         powerCycles?.let { "Cycles: %,d".format(it) },
         wearPercent?.let { "Wear: $it %" },
         badSectors?.let { "Bad sectors: %,d".format(it) },
@@ -120,7 +120,7 @@ data class Disk(
         rotational?.let { "Type" to if (it) "Hard disk (HDD)" else "Solid state (SSD)" },
         ("Removable" to "yes").takeIf { removable },
         health?.let { "Health" to if (it == "ok") "OK" else it },
-        powerOnHours?.let { "Power-on hours" to "%,d".format(it) },
+        powerOnHours?.let { "Power-on time" to "${VolumeProps.span(it * 60)} (%,d h)".format(it) },
         powerCycles?.let { "Power cycles" to "%,d".format(it) },
         wearPercent?.let { "Wear" to "$it %" },
         badSectors?.let { "Bad sectors" to "%,d".format(it) },

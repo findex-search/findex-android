@@ -60,7 +60,7 @@ object VolumeProps {
     private val SMART_ATTR = Regex("^smart\\.(\\d{3})(?:_([a-z0-9_]+))?\\.([a-z]+)$")
 
     private val UNITS = listOf(
-        "_c" to "°C", "_hours" to "h", "_minutes" to "min", "_pct" to "%",
+        "_c" to "°C", "_pct" to "%",
         "_mbps" to "Mbit/s", "_rpm" to "rpm", "_w" to "W",
     )
 
@@ -97,17 +97,51 @@ object VolumeProps {
         return String.format(locale, "%.${digits}f %s", v, units[u])
     }
 
-    /** The value with its unit, from the key's suffix and the value's type. */
+    /** Units of a time span in minutes: an average year (365.25 days) and a twelfth of it. */
+    private val SPAN_UNITS = listOf(525_960L to "year", 43_830L to "month", 1_440L to "day", 60L to "hour", 1L to "minute")
+
+    /**
+     * A time span in words, from its largest unit on and at most [parts] units: "1 year 10 months
+     * 16 days". Units that are zero are left out.
+     */
+    fun span(minutes: Long, parts: Int = 3): String {
+        val first = SPAN_UNITS.indexOfFirst { minutes >= it.first }.takeIf { it >= 0 } ?: (SPAN_UNITS.size - 1)
+        var rest = minutes
+        return SPAN_UNITS.drop(first).take(parts).mapNotNull { (unit, name) ->
+            val n = rest / unit
+            rest %= unit
+            if (n > 0 || minutes == 0L) "$n $name${if (n == 1L) "" else "s"}" else null
+        }.joinToString(" ")
+    }
+
+    /** How long ago [ns] was: "3 days 4 hours ago", "just now", "in 2 hours". */
+    fun ago(ns: Long, nowMs: Long = System.currentTimeMillis()): String {
+        val past = nowMs - ns / 1_000_000
+        val minutes = kotlin.math.abs(past) / 60_000
+        return when {
+            minutes == 0L -> "just now"
+            past > 0 -> "${span(minutes, 2)} ago"
+            else -> "in ${span(minutes, 2)}"
+        }
+    }
+
+    /**
+     * The value with its unit, from the key's suffix and the value's type. Time spans and points
+     * in time are in words with the exact value in brackets: a touch screen has no hovering.
+     */
     fun format(key: String, p: PropValue, locale: Locale = Locale.getDefault()): String {
         fun num(v: Number) = if (v is Double) String.format(locale, "%,.2f", v).trimEnd('0').trimEnd('.', ',') else String.format(locale, "%,d", v)
         return when (p) {
             is PropValue.FlagV -> if (p.value) "Yes" else "No"
             is PropValue.TextV -> PropLabels.text(key, p.value)
-            is PropValue.TimeV -> DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale).format(Date(p.ns / 1_000_000))
+            is PropValue.TimeV ->
+                "${ago(p.ns)} (${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM, locale).format(Date(p.ns / 1_000_000))})"
             is PropValue.Unknown -> "${p.raw} (${p.type})"
             is PropValue.IntV, is PropValue.FloatV -> {
                 val v: Number = if (p is PropValue.IntV) p.value else (p as PropValue.FloatV).value
                 when {
+                    key.endsWith("_hours") && v.toLong() >= 0 -> "${span(v.toLong() * 60)} (${num(v)} h)"
+                    key.endsWith("_minutes") && v.toLong() >= 0 -> "${span(v.toLong())} (${num(v)} min)"
                     key.endsWith("_bytes") -> "${size(v.toLong(), locale)} (${num(v)} bytes)"
                     key == "fs.serial" && p is PropValue.IntV ->
                         p.value.toString(16).uppercase(Locale.ROOT).padStart(8, '0').let { "${it.dropLast(4)}-${it.takeLast(4)}" }
